@@ -26,6 +26,7 @@ generated: { by: opencode/gpt-6-luna, at: 2026-11-24T20:03:48Z }
 - Cria `user_profiles` para IDs novos e pergunta como a pessoa quer ser chamada.
 - Dados, projetos e preferências ficam isolados por tenant; grupos e bots são ignorados.
 - `/identidade` inicia a edição do nome preferido; também é possível pedir a alteração em linguagem natural.
+- `uploadPolicy: "disabled"`: fotos e documentos não chegam ao modelo enquanto ele não aceitar visão.
 
 # Rota de áudio
 

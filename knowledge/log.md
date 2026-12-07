@@ -31,3 +31,11 @@
 * **Security**: `agent/agent.ts` passou a usar `defaultTools: false`; `bash`, `read_file`, `write_file`, `edit_file`, `web_fetch` e `web_search` do eve foram desligadas. O tool `agent` é reexportado em `agent/tools/agent.ts` para manter a delegação.
 * **Fix**: O canal Alexa resolve o tenant proprietário com `getLegacyOwnerTenantId()` em vez de importar uma constante inexistente; sem `TELEGRAM_LEGACY_OWNER_ID`, responde que não está vinculado. Antes de agendar, verifica se o proprietário tem `telegram_chat_id`.
 * **Test**: A limpeza do banco temporário no Windows usa retry, eliminando o `EBUSY` no `npm test`.
+
+## 2026-12-07
+
+* **Update**: `agent/agent.ts` passou a usar `iceman-contributor-free` com `reasoning: "xhigh"` (modelo de emergência); a configuração anterior do `deepseek-v4.1-flash` ficou comentada para restauração futura.
+* **Deploy**: Env vars do Telegram, Turso, Groq, Gemini e opencode-go adicionadas à produção na Vercel; SSO/deployment protection desativado; webhook conferido em `/telegram/inbound`.
+* **Fix**: Aplicadas as migrações `0005_telegram_rate_limit.sql` e `0007_reminder_claims.sql` no Turso; sem elas o canal Telegram descartava todas as mensagens (`no such table: telegram_rate_limits`).
+* **Fix**: O canal Telegram passou a usar `uploadPolicy: "disabled"`, porque o modelo atual não aceita visão e fotos/documentos quebravam a sessão (`model not supported for vision`).
+* **Docs**: Runbooks de troubleshooting, deploy e migrações atualizados com os sintomas e correções deste dia; `knowledge/integrations/telegram.md` registra o `uploadPolicy`.

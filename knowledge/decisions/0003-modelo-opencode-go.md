@@ -40,6 +40,8 @@ Usar `@ai-sdk/openai-compatible` com:
 - O modelo é definido em `agent/agent.ts`; não troque sem pedido explícito.
 - `reasoning: high` aumenta latência e custo; ajuste se o uso diário pesar.
 
+> **Nota (2026-12-07):** por emergência, o modelo ativo passou a ser `iceman-contributor-free` com `reasoning: "xhigh"`; a configuração do `deepseek-v4.1-flash` ficou comentada em `agent/agent.ts` para restauração futura. Ver [Overview](/architecture/overview.md) e [log](/log.md).
+
 # Relações
 
 - [Arquitetura](/architecture/overview.md)

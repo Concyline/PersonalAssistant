@@ -61,6 +61,7 @@ node --env-file=.env.local --import tsx scripts/migrate.ts
 | `entries` | [Entradas](/domain/entries.md) |
 | `entry_links` | [Entradas](/domain/entries.md) |
 | `telegram_preferences` | [Telegram](/integrations/telegram.md) |
+| `telegram_rate_limits` | [Telegram](/integrations/telegram.md) — limite de mensagens por minuto; sem a tabela o canal descarta mensagens. |
 | `user_profiles` | [Usuários](/domain/users.md) |
 | `_migrations` | Controle interno |
 

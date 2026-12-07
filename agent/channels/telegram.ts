@@ -15,6 +15,9 @@ import { ensureTelegramUserProfile } from "../../lib/user-profiles";
 
 export default telegramChannel({
   botUsername: process.env.TELEGRAM_BOT_USERNAME,
+  // O modelo de emergência atual não aceita visão; bloquear mídia evita
+  // MODEL_CALL_FAILED em sessões com fotos/documentos.
+  uploadPolicy: "disabled",
   async onMessage(_ctx, message) {
     const senderId = message.from?.id;
 
