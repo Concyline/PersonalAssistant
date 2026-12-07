@@ -56,24 +56,19 @@ interface TelegramUpdate {
   [key: string]: unknown;
 }
 
-const allowedUsers = new Set(
-  (process.env.TELEGRAM_ALLOWED_USER_ID ?? "")
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean),
-);
-
 function secretMatches(received: string | null): boolean {
   const expected = process.env.TELEGRAM_WEBHOOK_SECRET_TOKEN ?? "";
   if (!expected || !received || received.length !== expected.length) return false;
   return timingSafeEqual(Buffer.from(received), Buffer.from(expected));
 }
 
-function isAllowedPrivateChat(message: TelegramMessage): boolean {
-  if (message.chat?.type !== "private") return false;
-  const senderId = message.from?.id;
-  if (senderId === undefined) return false;
-  return allowedUsers.has(String(senderId));
+function isPrivateUserChat(message: TelegramMessage): boolean {
+  return (
+    message.chat?.type === "private" &&
+    message.from?.id !== undefined &&
+    String(message.chat.id) === String(message.from.id) &&
+    !message.from.is_bot
+  );
 }
 
 function botToken(): string {
@@ -195,7 +190,7 @@ async function handleAudio(
   message: TelegramMessage,
   audio: TelegramAudio,
 ): Promise<Response> {
-  if (!isAllowedPrivateChat(message)) return forwardToEve(request, update);
+  if (!isPrivateUserChat(message)) return Response.json({ ok: true });
 
   if ((audio.file_size ?? 0) > MAX_AUDIO_BYTES) {
     await notify(message.chat.id, "🎤 Esse áudio é grande demais para eu transcrever (limite ~20 MB).");
@@ -248,6 +243,10 @@ export default defineChannel({
 
       const message = update.message;
       const audio = message?.voice ?? message?.audio;
+
+      if (message && !isPrivateUserChat(message)) {
+        return Response.json({ ok: true });
+      }
 
       if (!message || !audio) return forwardToEve(request, update);
 

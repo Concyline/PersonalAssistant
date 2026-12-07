@@ -5,7 +5,7 @@ description: Ideias, notas, decisões, resumos e referências com tags, projeto 
 resource: ../../lib/entries.ts
 tags: [dominio, conhecimento, segundo-cerebro]
 status: stable
-generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
+generated: { by: opencode/gpt-6-luna, at: 2026-11-24T20:03:48Z }
 ---
 
 # Definição
@@ -29,6 +29,7 @@ Tabela `entries`:
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | TEXT | UUID, chave primária. |
+| `tenant_id` | TEXT | Dono dos dados; todas as buscas e alterações são filtradas por tenant. |
 | `kind` | TEXT | `CHECK` nos cinco tipos. |
 | `title` | TEXT | Obrigatório. |
 | `content` | TEXT | Markdown, obrigatório. |
@@ -56,6 +57,7 @@ Tabela `entry_links`:
 - Entrada não pode se vincular a ela mesma.
 - `link_entries` valida que as duas entradas existem e evita duplicata pela constraint.
 - Projeto informado precisa existir.
+- Entradas e vínculos só podem ser lidos ou criados dentro do tenant autenticado.
 - Busca padrão mostra apenas `active`; `include_archived` inclui arquivadas.
 - Limite padrão 10; máximo 20.
 - `record_decision` grava `kind = decision` e `metadata` com opções, escolha e justificativa.

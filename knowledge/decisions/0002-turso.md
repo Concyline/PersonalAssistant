@@ -4,7 +4,7 @@ title: "Banco: Turso (libSQL)"
 description: Persistir tarefas e conhecimento em Turso, com migrações versionadas no repositório.
 tags: [decisao, banco, turso, libsql]
 status: stable
-generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
+generated: { by: opencode/gpt-6-luna, at: 2026-11-24T20:03:48Z }
 sources:
   - id: plan
     resource: ../references/plan.md
@@ -28,7 +28,7 @@ Usar Turso (libSQL) com `@libsql/client`:
 
 | Alternativa | Por que não |
 | --- | --- |
-| Postgres gerenciado | Mais operação e custo para um usuário. |
+| Postgres gerenciado | Mais operação e custo para a escala atual do projeto. |
 | SQLite local | Não persiste entre deploys serverless. |
 | KV/Redis | Ruim para consultas relacionais e agregações. |
 

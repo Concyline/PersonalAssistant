@@ -5,7 +5,7 @@ description: Agrupamento de tarefas e entradas por iniciativa.
 resource: ../../lib/projects.ts
 tags: [dominio, projetos]
 status: stable
-generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
+generated: { by: opencode/gpt-6-luna, at: 2026-11-24T20:03:48Z }
 ---
 
 # Definição
@@ -19,6 +19,7 @@ Tabela `projects`:
 | Coluna | Regra |
 | --- | --- |
 | `id` | UUID, chave primária. |
+| `tenant_id` | Tenant proprietário; consultas e alterações sempre verificam o usuário autenticado. |
 | `name` | Obrigatório, não vazio. |
 | `description` | Opcional. |
 | `status` | `active`, `paused`, `done` ou `archived`. |
@@ -29,6 +30,7 @@ Tabela `projects`:
 
 - Nome vazio é rejeitado.
 - `list_projects` retorna as contagens `open_tasks` e `active_entries`.
+- Tarefas e entradas contadas precisam pertencer ao mesmo tenant do projeto.
 - Limite padrão 20; máximo 50.
 - `deleteProject` existe em `lib/`, mas não há tool exposta; apagar projeto não faz parte do fluxo atual.
 - Ao apagar um projeto (se exposto no futuro), tarefas e entradas ficam com `project_id = NULL`; elas não são apagadas.

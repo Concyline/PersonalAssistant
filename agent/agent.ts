@@ -2,6 +2,9 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { defineAgent, defineDynamic } from "eve";
 
 export default defineAgent({
+  // Desliga bash/read_file/write_file/edit_file/web_fetch/web_search do eve.
+  // O tool `agent` é reativado explicitamente em agent/tools/agent.ts.
+  defaultTools: false,
   model: defineDynamic((ctx) => ({
     model: createOpenAICompatible({
       name: "opencode-go",

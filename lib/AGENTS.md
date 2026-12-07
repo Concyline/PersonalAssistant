@@ -22,11 +22,18 @@ generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
 | `projects.ts` | CRUD de projetos e contagens de tarefas/entradas. |
 | `entries.ts` | Segundo cérebro: entradas, tags, busca, decisões e vínculos. |
 | `notifications.ts` | Despacha lembretes vencidos para o Telegram. |
-| `telegram.ts` | `sendMessage` de baixo nível para o Bot API. |
+| `telegram.ts` | Envio de texto (`sendMessage`) e mensagens de voz (`sendVoice`) pelo Bot API. |
+| `response-preferences.ts` | Persiste e identifica o modo de resposta texto/voz do usuário no Telegram. |
+| `user-profiles.ts` | Cadastro por tenant, nome preferido, destino Telegram e transferência dos dados legados. |
+| `alexa.ts` | Verificação de assinatura do ASK, allowlist e formatação de voz. |
+| `voice-schedule.ts` | Parser de data/hora em pt-BR para agendamento por voz. |
+| `task-reminders.ts` | Garante o lembrete automático da tarefa no prazo. |
 
 # Regras
 
 - Todo SQL usa parâmetros (`?`); nunca interpole entrada de pessoa usuária.
+- Toda operação sobre tarefas, projetos, entradas e lembretes recebe um `tenantId` explícito e filtra pelo tenant autenticado.
+- O ID do Telegram vem do contexto do canal (`message.from.id`), nunca de uma entrada da tool ou do modelo.
 - IDs com `crypto.randomUUID()`; timestamps com `nowIso()`.
 - O banco guarda ISO 8601 UTC. Converta para local só na borda, com `localLabel`/`localDateKey`.
 - Tags e `metadata` são JSON em `TEXT`; faça parse defensivo e ignore valor inválido.
@@ -35,7 +42,9 @@ generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
 - Mensagens de erro são em português e explicam o que fazer.
 - Tarefa usa soft delete por padrão (`cancelled`); `delete` definitivo só com confirmação.
 - Lembretes usam `claimDueReminders` + `markReminderSent` para não duplicar envio.
+- Tarefa com `due_at` futuro garante um lembrete automático; mudar o prazo move o lembrete pendente.
 - `notifications.ts` é best-effort: falha de envio não deve derrubar o webhook.
+- A verificação de assinatura da Alexa não pode ser desativada em produção; `ALEXA_SKIP_SIGNATURE` é só para desenvolvimento local.
 
 # Adicionar uma função de domínio
 

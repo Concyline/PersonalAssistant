@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<style>
+  :root{
+    --bg:#080d17; --panel:#111a2e; --line:#22314d;
+    --text:#e8eff9; --muted:#93a5c0; --mono:"Cascadia Mono","Consolas","Courier New",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:#070b14}
+  body{font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased}
+  .canvas{
+    position:relative;width:1700px;height:2020px;overflow:hidden;
+    background:
+      radial-gradient(1100px 560px at 12% -6%, rgba(56,189,248,.13), transparent 62%),
+      radial-gradient(900px 520px at 92% 2%, rgba(167,139,250,.12), transparent 60%),
+      radial-gradient(800px 500px at 50% 105%, rgba(52,211,153,.07), transparent 62%),
+      linear-gradient(180deg,#0a101d 0%,#080d17 100%);
+  }
+  .wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .wire-label{font-family:"Segoe UI",system-ui,sans-serif;font-size:10.5px;font-weight:600;fill:#8ea3c0;letter-spacing:.05em}
+
+  .card{
+    position:absolute;border-radius:16px;padding:16px 18px;
+    background:linear-gradient(180deg,rgba(24,35,57,.96),rgba(14,22,39,.97));
+    border:1px solid var(--line);
+    box-shadow:0 14px 34px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.03);
+  }
+  .card::after{
+    content:"";position:absolute;left:18px;right:18px;top:-1px;height:2px;border-radius:2px;
+    background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.9;
+  }
+  .eyebrow{font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin-bottom:7px}
+  .title{font-size:17.5px;font-weight:650;letter-spacing:-.01em;line-height:1.2}
+  .sub{font-size:12.3px;line-height:1.45;color:var(--muted);margin-top:7px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .chip{
+    font-size:10.5px;font-weight:600;line-height:1;padding:5px 8px;border-radius:999px;
+    color:#cfe0f5;background:rgba(148,163,184,.10);
+    border:1px solid rgba(148,163,184,.22);white-space:nowrap;
+  }
+  .chip.accent{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent);border-color:color-mix(in srgb,var(--accent) 38%,transparent)}
+  .mono{font-family:var(--mono);font-size:11.5px}
+
+  header.card{
+    left:40px;top:28px;width:1620px;height:122px;padding:20px 24px;
+    display:flex;align-items:center;justify-content:space-between;
+  }
+  .brand .eyebrow{margin-bottom:5px}
+  h1{font-size:31px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+  h1 span{color:#7dd3fc}
+  .brand .sub{margin-top:6px;font-size:13px}
+  .meta{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+  .meta .row{display:flex;gap:7px}
+
+  .sec{
+    position:absolute;left:40px;width:1620px;display:flex;align-items:center;gap:14px;
+    font-size:11.5px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#7e93b4;
+  }
+  .sec i{flex:1;height:1px;background:linear-gradient(90deg,#24344f,rgba(36,52,79,0))}
+
+  .tool-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+  .tool-head span{font-size:14.5px;font-weight:650}
+  .tool-head b{
+    font-size:11px;font-weight:700;color:var(--accent);
+    background:color-mix(in srgb,var(--accent) 14%,transparent);
+    border:1px solid color-mix(in srgb,var(--accent) 34%,transparent);
+    border-radius:7px;padding:2px 7px;
+  }
+  .tool-list{display:flex;flex-direction:column;gap:1px}
+  .tool-list span{font-family:var(--mono);font-size:11.2px;line-height:1.5;color:#c6d5ea;white-space:nowrap}
+
+  .lib-name{font-family:var(--mono);font-size:12.5px;font-weight:700;color:#f9a8d4}
+  .lib-desc{font-size:10.6px;line-height:1.4;color:var(--muted);margin-top:6px}
+
+  .tables{display:grid;grid-template-columns:repeat(6,1fr);gap:9px;margin-top:13px}
+  .table{padding:8px 10px;border-radius:10px;background:rgba(96,165,250,.07);border:1px solid rgba(96,165,250,.20)}
+  .table b{display:block;font-family:var(--mono);font-size:11.5px;color:#bfdbfe;font-weight:700}
+  .table small{display:block;font-size:9.8px;color:#7f95b6;margin-top:2px;line-height:1.25}
+
+  .flow{display:flex;align-items:stretch;gap:8px;margin-top:14px}
+  .step{
+    flex:1;padding:10px 12px;border-radius:11px;
+    background:rgba(251,146,60,.07);border:1px solid rgba(251,146,60,.24);
+  }
+  .step b{display:block;font-size:12px;font-weight:700;color:#fdba74;line-height:1.25}
+  .step small{display:block;font-size:9.6px;color:#8b9db9;margin-top:4px;line-height:1.25}
+  .arr{display:flex;align-items:center;font-size:16px;color:#64748b;font-weight:700}
+
+  .footer{
+    position:absolute;left:40px;top:1902px;width:1620px;height:82px;border-radius:14px;
+    display:flex;align-items:center;justify-content:space-between;padding:0 22px;
+    background:rgba(17,26,46,.55);border:1px solid rgba(34,49,77,.8);
+  }
+  .footer .lbl{font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#7e93b4}
+  .checks{display:flex;gap:9px;flex-wrap:wrap}
+  .check{font-size:11px;font-weight:600;color:#b8c8dd;display:flex;align-items:center;gap:6px}
+  .check b{color:#34d399;font-size:12px}
+</style>
+</head>
+<body>
+<div class="canvas">
+
+  <!-- ===== conexões ===== -->
+  <svg class="wires" viewBox="0 0 1700 2020" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#5b7291"/>
+      </marker>
+      <marker id="arrowd" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#8a6a45"/>
+      </marker>
+    </defs>
+
+    <g fill="none" stroke="#4a607f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <!-- A -> D -->
+      <path d="M 300 306 V 338 Q 300 350 312 350 H 328 Q 340 350 340 362 V 368" marker-end="url(#arrow)"/>
+      <!-- B -> D -->
+      <path d="M 860 306 V 338 Q 860 350 848 350 H 572 Q 560 350 560 362 V 368" marker-end="url(#arrow)"/>
+      <!-- D <-> E -->
+      <path d="M 824 412 H 856" marker-end="url(#arrow)"/>
+      <path d="M 856 452 H 824" marker-end="url(#arrow)"/>
+      <!-- D -> F -->
+      <path d="M 200 490 V 548" marker-end="url(#arrow)"/>
+      <!-- C -> G -->
+      <path d="M 1410 306 V 548" marker-end="url(#arrow)"/>
+      <!-- F -> H -->
+      <path d="M 430 670 V 696 Q 430 708 442 708 H 838 Q 850 708 850 720 V 736" marker-end="url(#arrow)"/>
+      <!-- G -> H (lateral direita) -->
+      <path d="M 1410 670 V 788 Q 1410 800 1398 800 H 1366" marker-end="url(#arrow)"/>
+      <!-- H -> tools -->
+      <path d="M 850 946 V 1013" marker-end="url(#arrow)"/>
+      <!-- tools -> lib -->
+      <path d="M 850 1155 V 1208" marker-end="url(#arrow)"/>
+      <!-- lib -> turso -->
+      <path d="M 850 1330 V 1393" marker-end="url(#arrow)"/>
+      <!-- turso -> rotina -->
+      <path d="M 1220 1575 V 1638" stroke="#8a6a45" stroke-dasharray="5 5" marker-end="url(#arrowd)"/>
+    </g>
+
+    <text class="wire-label" x="840" y="403" text-anchor="middle">áudio</text>
+    <text class="wire-label" x="840" y="470" text-anchor="middle">texto</text>
+
+    <text class="wire-label" x="208" y="526">update reescrito ou inalterado</text>
+    <text class="wire-label" x="1418" y="432">prompt / resposta</text>
+
+    <text class="wire-label" x="520" y="699">mensagem autorizada</text>
+    <text class="wire-label" x="1418" y="744">prompt / resposta</text>
+
+    <text class="wire-label" x="858" y="985">tool calls · Zod</text>
+    <text class="wire-label" x="858" y="1188">a tool chama a função de domínio</text>
+    <text class="wire-label" x="858" y="1368">SQL parametrizado</text>
+    <text class="wire-label" x="1228" y="1612">consulta vencidos</text>
+  </svg>
+
+  <!-- ===== header ===== -->
+  <header class="card" style="--accent:#38bdf8">
+    <div class="brand">
+      <div class="eyebrow">visão geral · v1</div>
+      <h1>ZaIA · harness do <span>agente</span></h1>
+      <div class="sub">Telegram → eve → tools → lib → Turso · um único usuário, sem frontend</div>
+    </div>
+    <div class="meta">
+      <div class="row">
+        <span class="chip accent">20 tools</span>
+        <span class="chip accent">6 tabelas</span>
+        <span class="chip accent">1 usuário</span>
+      </div>
+      <div class="row">
+        <span class="chip">cron */15</span>
+        <span class="chip">Vercel</span>
+        <span class="chip">deepseek-v4.1-flash</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== 1 entrada ===== -->
+  <div class="sec" style="top:172px"><span>1 · entrada</span><i></i></div>
+
+  <div class="card" style="left:40px;top:196px;width:520px;height:110px;--accent:#38bdf8">
+    <div class="eyebrow">Telegram · entrada</div>
+    <div class="title">Texto, foto ou documento</div>
+    <div class="sub">O Bot API entrega o update no webhook do app.</div>
+    <div class="chips"><span class="chip">texto</span><span class="chip">foto</span><span class="chip">documento</span></div>
+  </div>
+
+  <div class="card" style="left:600px;top:196px;width:520px;height:110px;--accent:#38bdf8">
+    <div class="eyebrow">Telegram · voz</div>
+    <div class="title">Mensagem de voz ou áudio</div>
+    <div class="sub">Chega sem texto; precisa de transcrição antes do modelo.</div>
+    <div class="chips"><span class="chip">voice</span><span class="chip">audio</span><span class="chip">≤ 20 MB</span></div>
+  </div>
+
+  <div class="card" style="left:1160px;top:196px;width:500px;height:110px;--accent:#38bdf8">
+    <div class="eyebrow">Desenvolvimento</div>
+    <div class="title">TUI local · eve REPL</div>
+    <div class="sub">`eve dev` conversa com o canal eve via auth local.</div>
+    <div class="chips"><span class="chip">vercelOidc</span><span class="chip">localDev</span></div>
+  </div>
+
+  <!-- ===== 2 borda ===== -->
+  <div class="sec" style="top:348px"><span>2 · borda · canais</span><i></i></div>
+
+  <div class="card" style="left:40px;top:370px;width:780px;height:120px;--accent:#a78bfa">
+    <div class="eyebrow">Borda · webhook</div>
+    <div class="title">POST /telegram/inbound</div>
+    <div class="sub"><span class="mono">telegram-audio.ts</span> valida o secret com <span class="mono">timingSafeEqual</span> e só mexe em voz/áudio; o resto segue intacto.</div>
+    <div class="chips"><span class="chip accent">allowlist</span><span class="chip">secret</span><span class="chip">encaminha para /eve/v1/telegram</span></div>
+  </div>
+
+  <div class="card" style="left:860px;top:370px;width:340px;height:120px;--accent:#a78bfa">
+    <div class="eyebrow">Transcrição</div>
+    <div class="title">Groq · Whisper</div>
+    <div class="sub"><span class="mono">whisper-large-v3-turbo</span> · pt · timeout 30 s. O áudio não é persistido.</div>
+    <div class="chips"><span class="chip">OGG/Opus</span><span class="chip">best-effort</span></div>
+  </div>
+
+  <div class="card" style="left:40px;top:550px;width:780px;height:120px;--accent:#a78bfa">
+    <div class="eyebrow">Canal eve · Telegram</div>
+    <div class="title">POST /eve/v1/telegram</div>
+    <div class="sub"><span class="mono">telegram.ts</span>: só conversa privada e só IDs da allowlist.</div>
+    <div class="chips"><span class="chip accent">fail closed: sem allowlist, ninguém é atendido</span></div>
+  </div>
+
+  <div class="card" style="left:1160px;top:550px;width:500px;height:120px;--accent:#a78bfa">
+    <div class="eyebrow">Canal eve</div>
+    <div class="title">eve.ts · auth</div>
+    <div class="sub">Acesso da TUI e de deployments; o placeholder não vale em produção.</div>
+    <div class="chips"><span class="chip">vercelOidc</span><span class="chip">localDev</span><span class="chip">placeholderAuth</span></div>
+  </div>
+
+  <!-- ===== 3 nucleo ===== -->
+  <div class="card" style="left:340px;top:740px;width:1020px;height:206px;--accent:#f59e0b">
+    <div class="eyebrow">Núcleo · modelo + persona</div>
+    <div style="display:flex;align-items:baseline;gap:12px">
+      <div class="title" style="font-size:24px">Agente eve · ZaIA</div>
+      <span class="chip">instructions.md</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <span class="chip accent" style="font-family:var(--mono);font-size:11.5px;padding:6px 10px">opencode-go / deepseek-v4.1-flash</span>
+      <span class="chip">reasoning high</span>
+      <span class="chip">contexto 1M tokens</span>
+      <span class="chip">sessão x-opencode-session</span>
+    </div>
+    <div style="display:flex;gap:28px;margin-top:13px;align-items:flex-start">
+      <div class="sub" style="margin-top:0;font-size:12.8px;flex:1.45">
+        Persona de segundo cérebro em PT-BR: decide qual tool chamar, converte horário na borda e nunca afirma ter criado, alterado ou concluído algo sem chamar a tool.
+      </div>
+      <div style="flex:1;border-left:1px solid rgba(148,163,184,.18);padding-left:20px">
+        <div class="sub" style="margin-top:0;font-size:11.6px;line-height:1.7">
+          cada <span class="mono" style="color:#fcd34d">tool</span> valida a entrada e chama <span class="mono" style="color:#f472b6">lib/</span>; uma responsabilidade por arquivo<br>
+          <span class="mono" style="color:#f472b6">lib/</span> é domínio puro: não importa <span class="mono">eve</span> nem <span class="mono">ai</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 4 tools ===== -->
+  <div class="sec" style="top:984px"><span>3 · ferramentas · 20 tools tipadas</span><i></i></div>
+
+  <div class="card" style="left:40px;top:1015px;width:311px;height:140px;--accent:#34d399">
+    <div class="tool-head"><span>Tempo</span><b>2</b></div>
+    <div class="tool-list">
+      <span>get_current_datetime</span>
+      <span>local_datetime_to_utc</span>
+    </div>
+  </div>
+
+  <div class="card" style="left:367px;top:1015px;width:311px;height:140px;--accent:#34d399">
+    <div class="tool-head"><span>Tarefas</span><b>5</b></div>
+    <div class="tool-list">
+      <span>create_task</span>
+      <span>list_tasks</span>
+      <span>update_task</span>
+      <span>complete_task</span>
+      <span>delete_task</span>
+    </div>
+  </div>
+
+  <div class="card" style="left:694px;top:1015px;width:311px;height:140px;--accent:#34d399">
+    <div class="tool-head"><span>Lembretes</span><b>4</b></div>
+    <div class="tool-list">
+      <span>set_reminder</span>
+      <span>list_reminders</span>
+      <span>cancel_reminder</span>
+      <span>get_agenda</span>
+    </div>
+  </div>
+
+  <div class="card" style="left:1021px;top:1015px;width:311px;height:140px;--accent:#34d399">
+    <div class="tool-head"><span>Projetos</span><b>3</b></div>
+    <div class="tool-list">
+      <span>create_project</span>
+      <span>list_projects</span>
+      <span>update_project</span>
+    </div>
+  </div>
+
+  <div class="card" style="left:1348px;top:1015px;width:312px;height:140px;--accent:#34d399">
+    <div class="tool-head"><span>Conhecimento</span><b>6</b></div>
+    <div class="tool-list">
+      <span>create_entry</span>
+      <span>get_entry</span>
+      <span>update_entry</span>
+      <span>search_entries</span>
+      <span>link_entries</span>
+      <span>record_decision</span>
+    </div>
+  </div>
+
+  <!-- ===== 5 lib ===== -->
+  <div class="sec" style="top:1180px"><span>4 · domínio · lib/</span><i></i></div>
+
+  <div class="card" style="left:40px;top:1210px;width:192px;height:120px;--accent:#f472b6;padding:14px 15px">
+    <div class="lib-name">db.ts</div><div class="lib-desc">singleton do client libSQL; só ele lê TURSO_*</div>
+  </div>
+  <div class="card" style="left:244px;top:1210px;width:192px;height:120px;--accent:#f472b6;padding:14px 15px">
+    <div class="lib-name">time.ts</div><div class="lib-desc">UTC no banco; America/Sao_Paulo na borda</div>
+  </div>
+  <div class="card" style="left:448px;top:1210px;width:192px;height:120px;--accent:#f472b6;padding:14px 15px">
+    <div class="lib-name">tasks.ts</div><div class="lib-desc">CRUD, status, prazo e soft delete</div>
+  </div>
+  <div class="card" style="left:652px;top:1210px;width:192px;height:120px;--accent:#f472b6;padding:14px 15px">
+    <div class="lib-name">reminders.ts</div><div class="lib-desc">seleciona vencidos e marca o envio</div>
+  </div>
+  <div class="card" style="left:856px;top:1210px;width:192px;height:120px;--accent:#f472b6;padding:14px 15px">
+    <div class="lib-name">projects.ts</div><div class="lib-desc">CRUD e contagens cruzadas</div>
+  </div>
+  <div class="card" style="left:1060px;top:1210px;width:192px;height:120px;--accent:#f472b6;padding:14px 15px">
+    <div class="lib-name">entries.ts</div><div class="lib-desc">segundo cérebro: tags, busca, vínculos</div>
+  </div>
+  <div class="card" style="left:1264px;top:1210px;width:192px;height:120px;--accent:#f472b6;padding:14px 15px">
+    <div class="lib-name">notifications.ts</div><div class="lib-desc">despacha vencidos via Telegram</div>
+  </div>
+  <div class="card" style="left:1468px;top:1210px;width:192px;height:120px;--accent:#f472b6;padding:14px 15px">
+    <div class="lib-name">telegram.ts</div><div class="lib-desc">sendMessage cru no Bot API</div>
+  </div>
+
+  <!-- ===== 6 turso ===== -->
+  <div class="sec" style="top:1365px"><span>5 · persistência</span><i></i></div>
+
+  <div class="card" style="left:40px;top:1395px;width:1620px;height:180px;--accent:#60a5fa">
+    <div style="display:flex;align-items:baseline;gap:12px">
+      <div class="title" style="font-size:19px">Turso / libSQL</div>
+      <span class="chip">mesmo banco em local, preview e produção</span>
+    </div>
+    <div class="tables">
+      <div class="table"><b>tasks</b><small>o quê e quando</small></div>
+      <div class="table"><b>reminders</b><small>quando avisar</small></div>
+      <div class="table"><b>projects</b><small>agrupamento</small></div>
+      <div class="table"><b>entries</b><small>conhecimento</small></div>
+      <div class="table"><b>entry_links</b><small>vínculos</small></div>
+      <div class="table"><b>_migrations</b><small>controle do runner</small></div>
+    </div>
+    <div class="sub" style="margin-top:12px">SQL sempre parametrizado · ISO 8601 UTC · FKs <span class="mono">CASCADE</span> em lembretes e <span class="mono">SET NULL</span> em projeto/entrada · índices por status + data.</div>
+  </div>
+
+  <!-- ===== 7 rotina ===== -->
+  <div class="sec" style="top:1610px"><span>6 · rotina proativa</span><i></i></div>
+
+  <div class="card" style="left:40px;top:1640px;width:1620px;height:230px;--accent:#fb923c">
+    <div style="display:flex;align-items:baseline;gap:14px">
+      <div class="title" style="font-size:19px">Lembretes sem depender de mensagem</div>
+      <span class="chip" style="font-family:var(--mono)">cron */15 * * * *</span>
+      <span class="chip">waitUntil</span>
+    </div>
+    <div class="flow">
+      <div class="step"><b>*/15 * * * *</b><small>cron da Vercel</small></div>
+      <div class="arr">→</div>
+      <div class="step"><b>due-reminders.ts</b><small>schedule do eve</small></div>
+      <div class="arr">→</div>
+      <div class="step"><b>claimDueReminders(now, 20)</b><small>lib/reminders · sent_at IS NULL</small></div>
+      <div class="arr">→</div>
+      <div class="step"><b>sendTelegramText</b><small>lib/telegram · Bot API</small></div>
+      <div class="arr">→</div>
+      <div class="step"><b>markReminderSent</b><small>lib/reminders · marcação após envio</small></div>
+      <div class="arr">→</div>
+      <div class="step"><b>Telegram do usuário</b><small>primeiro ID da allowlist</small></div>
+    </div>
+    <div class="sub" style="margin-top:15px">
+      Consulta o banco antes de acordar o modelo · falha em um lembrete não interrompe os demais · envio best-effort, sem mensagem vazia.
+    </div>
+  </div>
+
+  <!-- ===== rodapé ===== -->
+  <div class="footer">
+    <div class="lbl">garantias do harness</div>
+    <div class="checks">
+      <span class="check"><b>✓</b> fail closed na allowlist</span>
+      <span class="check"><b>✓</b> segredos só em env</span>
+      <span class="check"><b>✓</b> approval em ações destrutivas</span>
+      <span class="check"><b>✓</b> UTC no banco · SP na borda</span>
+      <span class="check"><b>✓</b> SQL parametrizado</span>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

@@ -1,6 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { getAgenda } from "../../lib/reminders";
+import { tenantIdFromContext } from "../tenant";
 
 export default defineTool({
   description:
@@ -19,7 +20,12 @@ export default defineTool({
       .optional()
       .describe("Inclui tarefas concluídas (padrão: false)."),
   }),
-  async execute(input) {
-    return getAgenda(input.from, input.to, input.include_done);
+  async execute(input, ctx) {
+    return getAgenda(
+      await tenantIdFromContext(ctx),
+      input.from,
+      input.to,
+      input.include_done,
+    );
   },
 });

@@ -13,8 +13,8 @@ generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
 | --- | --- |
 | `agent.ts` | Define o modelo e o runtime. Não troque o modelo sem pedido explícito. |
 | `instructions.md` | Persona ZaIA, regras de uso das tools, estilo e princípios. |
-| `tools/` | 20 tools tipadas com Zod; uma responsabilidade por arquivo. |
-| `channels/` | Entradas: eve, Telegram e a rota de áudio. |
+| `tools/` | 23 tools de domínio com Zod + `agent` para delegação; uma responsabilidade por arquivo. |
+| `channels/` | Entradas: eve, Telegram, Alexa e a rota de áudio. |
 | `schedules/` | Rotinas proativas; hoje, `due-reminders`. |
 
 # Regras de autoria
@@ -26,9 +26,11 @@ generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
 - `inputSchema` em Zod; IDs com `.uuid()`; limites explícitos.
 - Retorne IDs e campos de exibição (título, projeto, horário local), não o registro cru inteiro.
 - Ações destrutivas usam `approval` com `always()` e um `prompt` claro.
+- Tarefa com `due_at` futuro já cria lembrete automático; `set_reminder` é só para um aviso em horário diferente.
 - Nunca afirme que guardou, criou, alterou ou concluiu algo sem chamar a tool.
 - Não exponha IDs longos na resposta, a menos que a pessoa peça.
 - Segredos só em variáveis de ambiente; nunca em instructions, tools ou respostas.
+- `defaultTools: false` em `agent.ts` desliga `bash`, `read_file`, `write_file`, `edit_file`, `web_fetch` e `web_search` do eve. O tool `agent` é reexportado em `agent/tools/agent.ts`; não reative defaults sem revisão de segurança.
 
 # Tools por área
 
@@ -39,14 +41,21 @@ generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
 | Lembretes | `set_reminder`, `list_reminders`, `cancel_reminder`, `get_agenda` |
 | Projetos | `create_project`, `list_projects`, `update_project` |
 | Conhecimento | `create_entry`, `get_entry`, `update_entry`, `search_entries`, `link_entries`, `record_decision` |
+| Voz | `send_voice_reply`, `return_to_text` |
+| Identidade | `update_identity` |
+| Delegação | `agent` (cópia do agente raiz; não recebe o próprio `agent`) |
 
 # Channels
 
 - `eve.ts`: canal eve com `vercelOidc`, `localDev` e `placeholderAuth`.
-- `telegram.ts`: só conversa privada e só IDs da allowlist; sem allowlist, ninguém é atendido.
+- `telegram.ts`: só conversa privada; usa `message.from.id` como tenant, cria cadastro ao primeiro contato e inclui o nome preferido no contexto. Também persiste o modo de resposta por usuário.
 - `telegram-audio.ts`: rota `POST /telegram/inbound`, valida o secret do webhook, transcreve voz/áudio com Groq e encaminha o update reescrito para `/eve/v1/telegram`.
+- `send_voice_reply`: no Gemini TTS gratuito, seleciona uma voz feminina `pt-BR`, converte WAV para MP3 e envia `sendVoice` apenas enquanto o modo de voz estiver ativo; encerra o turno sem texto duplicado.
+- `return_to_text`: só desativa o modo de voz após pedido explícito para voltar a respostas escritas.
+- `update_identity`: salva ou altera o nome preferido do tenant autenticado.
+- `alexa.ts`: skill de voz; valida assinatura, `applicationId` e timestamp, aplica allowlist por `userId`, responde em `outputSpeech` e cria tarefa/lembrete por voz com parser de data/hora.
 
-Detalhes: [integração Telegram](../knowledge/integrations/telegram.md).
+Detalhes: [integração Telegram](../knowledge/integrations/telegram.md) e [integração Alexa](../knowledge/integrations/alexa.md).
 
 # Schedules
 

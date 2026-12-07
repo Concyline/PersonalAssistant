@@ -5,7 +5,7 @@ description: Como criar, aplicar e diagnosticar migrações no Turso.
 tags: [operacao, banco, turso, migracoes]
 status: stable
 stale_after: 2027-05-19T00:00:00Z
-generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
+generated: { by: opencode/gpt-6-luna, at: 2026-11-24T20:03:48Z }
 ---
 
 # Como funciona
@@ -40,6 +40,7 @@ node --env-file=.env.local --import tsx scripts/migrate.ts
 - Nunca edite uma migração já aplicada.
 - Nunca altere o schema direto no Turso de produção.
 - `ALTER TABLE ADD COLUMN` é aceitável; recriar tabela exige plano de dados.
+- `0004_multi_tenant.sql` adiciona tenants sem apagar registros antigos; na primeira mensagem da conta proprietária, a aplicação os atribui ao tenant padrão.
 - Datas em `TEXT` ISO UTC; JSON em `TEXT`.
 - Segredos nunca em migração.
 
@@ -59,6 +60,8 @@ node --env-file=.env.local --import tsx scripts/migrate.ts
 | `projects` | [Projetos](/domain/projects.md) |
 | `entries` | [Entradas](/domain/entries.md) |
 | `entry_links` | [Entradas](/domain/entries.md) |
+| `telegram_preferences` | [Telegram](/integrations/telegram.md) |
+| `user_profiles` | [Usuários](/domain/users.md) |
 | `_migrations` | Controle interno |
 
 # Relações

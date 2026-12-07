@@ -51,16 +51,20 @@ function clampLimit(limit: number | undefined, fallback = 20): number {
   return Math.min(Math.max(Math.trunc(limit), 1), 50);
 }
 
-export async function projectExists(id: string): Promise<boolean> {
+export async function projectExists(
+  tenantId: string,
+  id: string,
+): Promise<boolean> {
   const result = await getDb().execute({
-    sql: "SELECT 1 FROM projects WHERE id = ?",
-    args: [id],
+    sql: "SELECT 1 FROM projects WHERE id = ? AND tenant_id = ?",
+    args: [id, tenantId],
   });
 
   return result.rows.length > 0;
 }
 
 export async function createProject(
+  tenantId: string,
   input: CreateProjectInput,
 ): Promise<Project> {
   const name = input.name.trim();
@@ -73,10 +77,12 @@ export async function createProject(
   const at = nowIso();
 
   await getDb().execute({
-    sql: `INSERT INTO projects (id, name, description, status, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?)`,
+    sql: `INSERT INTO projects
+            (id, tenant_id, name, description, status, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)`,
     args: [
       id,
+      tenantId,
       name,
       input.description?.trim() || null,
       input.status ?? "active",
@@ -85,7 +91,7 @@ export async function createProject(
     ],
   });
 
-  const project = await getProject(id);
+  const project = await getProject(tenantId, id);
 
   if (!project) {
     throw new Error("Projeto não encontrado após a criação.");
@@ -94,10 +100,13 @@ export async function createProject(
   return project;
 }
 
-export async function getProject(id: string): Promise<Project | null> {
+export async function getProject(
+  tenantId: string,
+  id: string,
+): Promise<Project | null> {
   const result = await getDb().execute({
-    sql: "SELECT * FROM projects WHERE id = ?",
-    args: [id],
+    sql: "SELECT * FROM projects WHERE id = ? AND tenant_id = ?",
+    args: [id, tenantId],
   });
 
   const row = result.rows[0];
@@ -106,10 +115,11 @@ export async function getProject(id: string): Promise<Project | null> {
 }
 
 export async function listProjects(
+  tenantId: string,
   filters: ListProjectsFilters = {},
 ): Promise<ProjectWithCounts[]> {
-  const conditions: string[] = [];
-  const args: (string | number)[] = [];
+  const conditions: string[] = ["p.tenant_id = ?"];
+  const args: (string | number)[] = [tenantId];
 
   if (filters.status) {
     conditions.push("p.status = ?");
@@ -122,9 +132,11 @@ export async function listProjects(
   const result = await getDb().execute({
     sql: `SELECT p.*,
             (SELECT COUNT(*) FROM tasks t
-              WHERE t.project_id = p.id AND t.status = 'open') AS open_tasks,
+              WHERE t.project_id = p.id AND t.tenant_id = p.tenant_id
+                AND t.status = 'open') AS open_tasks,
             (SELECT COUNT(*) FROM entries e
-              WHERE e.project_id = p.id AND e.status = 'active') AS active_entries
+              WHERE e.project_id = p.id AND e.tenant_id = p.tenant_id
+                AND e.status = 'active') AS active_entries
           FROM projects p
           ${where}
           ORDER BY p.updated_at DESC
@@ -140,6 +152,7 @@ export async function listProjects(
 }
 
 export async function updateProject(
+  tenantId: string,
   id: string,
   patch: UpdateProjectInput,
 ): Promise<Project> {
@@ -168,7 +181,7 @@ export async function updateProject(
   }
 
   if (sets.length === 0) {
-    const current = await getProject(id);
+    const current = await getProject(tenantId, id);
 
     if (!current) {
       throw new Error("Projeto não encontrado.");
@@ -180,9 +193,10 @@ export async function updateProject(
   sets.push("updated_at = ?");
   args.push(nowIso());
   args.push(id);
+  args.push(tenantId);
 
   const result = await getDb().execute({
-    sql: `UPDATE projects SET ${sets.join(", ")} WHERE id = ?`,
+    sql: `UPDATE projects SET ${sets.join(", ")} WHERE id = ? AND tenant_id = ?`,
     args,
   });
 
@@ -190,7 +204,7 @@ export async function updateProject(
     throw new Error("Projeto não encontrado.");
   }
 
-  const project = await getProject(id);
+  const project = await getProject(tenantId, id);
 
   if (!project) {
     throw new Error("Projeto não encontrado.");
@@ -199,21 +213,26 @@ export async function updateProject(
   return project;
 }
 
-export async function deleteProject(id: string): Promise<void> {
+export async function deleteProject(
+  tenantId: string,
+  id: string,
+): Promise<void> {
   const db = getDb();
 
   await db.execute({
-    sql: "UPDATE tasks SET project_id = NULL WHERE project_id = ?",
-    args: [id],
+    sql: `UPDATE tasks SET project_id = NULL
+          WHERE project_id = ? AND tenant_id = ?`,
+    args: [id, tenantId],
   });
   await db.execute({
-    sql: "UPDATE entries SET project_id = NULL WHERE project_id = ?",
-    args: [id],
+    sql: `UPDATE entries SET project_id = NULL
+          WHERE project_id = ? AND tenant_id = ?`,
+    args: [id, tenantId],
   });
 
   const result = await db.execute({
-    sql: "DELETE FROM projects WHERE id = ?",
-    args: [id],
+    sql: "DELETE FROM projects WHERE id = ? AND tenant_id = ?",
+    args: [id, tenantId],
   });
 
   if (result.rowsAffected === 0) {

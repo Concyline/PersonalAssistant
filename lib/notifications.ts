@@ -12,33 +12,24 @@ export interface ReminderDispatchResult {
   failed: number;
 }
 
-function allowedChatId(): string {
-  const chatId = (process.env.TELEGRAM_ALLOWED_USER_ID ?? "")
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean)[0];
-
-  if (!chatId) {
-    throw new Error("TELEGRAM_ALLOWED_USER_ID não configurado.");
-  }
-
-  return chatId;
-}
-
 function reminderMessage(reminder: Reminder): string {
   return `⏰ Lembrete: ${reminder.task_title}\nHorário: ${reminder.remind_local}`;
 }
 
 export async function sendDueReminders(): Promise<ReminderDispatchResult> {
-  const chatId = allowedChatId();
   const reminders = await claimDueReminders(nowIso(), 20);
   let sent = 0;
   let failed = 0;
 
   for (const reminder of reminders) {
     try {
-      await sendTelegramText(chatId, reminderMessage(reminder));
-      await markReminderSent(reminder.id);
+      await sendTelegramText(
+        reminder.telegram_chat_id,
+        reminderMessage(reminder),
+      );
+      // O Bot API não oferece chave de idempotência: uma queda após a entrega e
+      // antes desta gravação pode permitir novo envio após expirar a reserva.
+      await markReminderSent(reminder.id, reminder.claim_token);
       sent += 1;
     } catch (error) {
       failed += 1;

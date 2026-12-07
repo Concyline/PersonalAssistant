@@ -12,11 +12,13 @@
     "dev": "eve dev",
     "eval": "eve eval",
     "start": "eve start",
+    "test": "node --import tsx --test tests/multi-tenant.test.ts",
     "typecheck": "tsc",
     "db:migrate": "node --env-file=.env.local --import tsx scripts/migrate.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.92",
+    "@audio/encode-mp3": "^2.0.1",
     "@libsql/client": "^0.18.0",
     "@vercel/connect": "2.7.0",
     "ai": "^7.0.172",

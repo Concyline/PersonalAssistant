@@ -33,3 +33,41 @@ export async function sendTelegramText(
     );
   }
 }
+
+export async function sendTelegramVoice(
+  chatId: string,
+  audio: ArrayBuffer,
+  signal?: AbortSignal,
+): Promise<void> {
+  const form = new FormData();
+  form.append("chat_id", chatId);
+  form.append(
+    "voice",
+    new Blob([audio], { type: "audio/mpeg" }),
+    "zaia.mp3",
+  );
+
+  const requestSignal = signal
+    ? AbortSignal.any([signal, AbortSignal.timeout(20_000)])
+    : AbortSignal.timeout(20_000);
+  const response = await fetch(
+    `https://api.telegram.org/bot${getBotToken()}/sendVoice`,
+    {
+      method: "POST",
+      body: form,
+      signal: requestSignal,
+    },
+  );
+
+  const body = (await response.json().catch(() => null)) as
+    | { ok?: boolean; description?: string }
+    | null;
+
+  if (!response.ok || !body?.ok) {
+    throw new Error(
+      `Telegram sendVoice falhou: ${
+        body?.description ?? `HTTP ${response.status}`
+      }`,
+    );
+  }
+}

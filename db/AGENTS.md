@@ -33,6 +33,8 @@ O runner cria `_migrations`, aplica cada `.sql` uma vez e mostra as tabelas ao f
 | `projects` | Agrupamento. | [Projetos](../knowledge/domain/projects.md) |
 | `entries` | Conhecimento capturado. | [Entradas](../knowledge/domain/entries.md) |
 | `entry_links` | Vínculos entre entradas. | [Entradas](../knowledge/domain/entries.md) |
+| `telegram_preferences` | Modo de resposta texto/voz por conta do Telegram. | [Telegram](../knowledge/integrations/telegram.md) |
+| `user_profiles` | Cadastro, nome preferido e destino de lembretes por tenant. | [Usuários](../knowledge/domain/users.md) |
 | `_migrations` | Controle interno do runner. | — |
 
 # Convenções
@@ -43,6 +45,7 @@ O runner cria `_migrations`, aplica cada `.sql` uma vez e mostra as tabelas ao f
 - FKs usam `ON DELETE SET NULL` para projeto/entrada e `ON DELETE CASCADE` para lembretes.
 - Índices cobrem status + data, projeto + data e vínculos.
 - Nenhum segredo, token ou dado pessoal em migração.
+- `tasks`, `projects` e `entries` têm `tenant_id`; `reminders` e `entry_links` herdam o tenant por suas relações.
 
 # Adicionar uma migração
 

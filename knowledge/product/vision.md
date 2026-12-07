@@ -1,10 +1,10 @@
 ---
 type: Product Vision
 title: Visão e escopo da ZaIA
-description: Assistente pessoal em português no Telegram, com rotina e segundo cérebro.
+description: Assistente multiusuário em português no Telegram, com dados isolados por conta, rotina e segundo cérebro.
 tags: [produto, visao, escopo]
 status: stable
-generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
+generated: { by: opencode/gpt-6-luna, at: 2026-11-24T20:43:09Z }
 sources:
   - id: plan
     resource: ../references/plan.md
@@ -25,7 +25,7 @@ O objetivo não é uma demo; é uma ferramenta de uso diário.
 
 # Para quem
 
-Uma única pessoa, em português, usando o Telegram no celular. O escopo é pessoal; não há multiusuário nem compartilhamento.
+Pessoas que conversam individualmente com o bot pelo Telegram. Cada conta tem cadastro e dados próprios; grupos e espaços compartilhados não são atendidos.
 
 # Critérios de sucesso do v1
 
@@ -40,24 +40,27 @@ Uma única pessoa, em português, usando o Telegram no celular. O escopo é pess
 | Capacidade | Estado |
 | --- | --- |
 | Conversa em português no Telegram | Implementado |
+| Skill Alexa opcional para agenda e agendamento por voz | Implementado |
 | Tarefas com prazo, prioridade e status | Implementado |
 | Lembretes e agenda | Implementado |
 | Projetos, entradas e vínculos | Implementado |
 | Áudio transcrito via Groq | Implementado |
 | Deploy na Vercel e banco Turso | Implementado |
 | Preferências duráveis entre conversas | **Não implementado** |
+| Cadastro e nome preferido por conta | Implementado |
+| Isolamento multiusuário no banco | Implementado |
 | Resumo matinal e revisão noturna | **Não implementado** |
 | Google Calendar / Gmail | Fora do v1 |
 | Frontend web | Fora do v1 |
-| Multiusuário, WhatsApp, finanças | Fora do v1 |
+| WhatsApp, finanças e grupos compartilhados | Fora do v1 |
 
 # Realidade vs. plano
 
 O [Plano de Projeto](/references/plan.md) é aspiracional em alguns pontos. Hoje:
 
 - Existe apenas o schedule `due-reminders`; não existem `morning-digest` nem `evening-review`.
-- Não existe `agent/memory/`; as instructions avisam que preferências duráveis ainda não têm tool. Veja [0005 — Memória](/decisions/0005-memoria-preferencias.md).
-- O áudio funciona por uma rota própria com Groq, não pelo canal nativo. Veja [Telegram](/integrations/telegram.md).
+- Não existe `agent/memory/`; preferências gerais ainda não têm memória. O modo de resposta texto/voz do Telegram é uma configuração operacional separada. Veja [0005 — Memória](/decisions/0005-memoria-preferencias.md).
+- O áudio recebido é transcrito por uma rota própria com Groq; um pedido explícito ativa o modo de voz do Telegram, que permanece até a pessoa pedir texto. Veja [Telegram](/integrations/telegram.md).
 
 # Princípios
 

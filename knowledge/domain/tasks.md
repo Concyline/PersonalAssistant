@@ -5,20 +5,21 @@ description: Unidade de trabalho com prazo, prioridade e status, persistida no T
 resource: ../../lib/tasks.ts
 tags: [dominio, tarefas, turso]
 status: stable
-generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
+generated: { by: opencode/gpt-6-luna, at: 2026-11-24T20:03:48Z }
 ---
 
 # Definição
 
-Uma tarefa guarda **o quê** precisa ser feito e **quando**. Lembretes são separados: uma tarefa pode ter vários avisos. Veja [lembretes](/domain/reminders.md).
+Uma tarefa guarda **o quê** precisa ser feito e **quando**. Toda tarefa criada com `due_at` futuro ganha um lembrete automático no mesmo horário; lembretes extras continuam separados. Veja [lembretes](/domain/reminders.md).
 
 # Schema
 
-Tabela `tasks` (migrações `0001_init.sql` e `0002_knowledge.sql`):
+Tabela `tasks` (migrações `0001_init.sql`, `0002_knowledge.sql` e `0004_multi_tenant.sql`):
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | TEXT | UUID, chave primária. |
+| `tenant_id` | TEXT | Dono dos dados; consultas sempre filtram pelo tenant autenticado. |
 | `title` | TEXT | Obrigatório, não vazio. |
 | `notes` | TEXT | Contexto livre. |
 | `status` | TEXT | `open`, `done` ou `cancelled`. |
@@ -34,10 +35,13 @@ Tabela `tasks` (migrações `0001_init.sql` e `0002_knowledge.sql`):
 
 - Título vazio é rejeitado.
 - `due_at`, quando informado, é normalizado para ISO UTC.
+- `due_at` futuro cria um lembrete automático no mesmo horário; mudar o prazo move o lembrete pendente.
+- Tarefa sem `due_at` não tem lembrete automático, porque não há horário para avisar.
 - Concluir é idempotente: tarefa já `done` retorna como está.
 - Tarefa `cancelled` não pode ser concluída.
 - Excluir usa `cancel` por padrão; `delete` remove a tarefa e seus lembretes.
 - Projeto informado precisa existir.
+- Cada tarefa pertence ao tenant autenticado; IDs de outras pessoas não permitem leitura nem alteração.
 - `entry_id` existe no schema, mas nenhuma tool o preenche hoje.
 
 # Consultas
@@ -51,7 +55,7 @@ Tabela `tasks` (migrações `0001_init.sql` e `0002_knowledge.sql`):
 
 | Tool | Uso |
 | --- | --- |
-| `create_task` | Cria a tarefa; o prazo não cria lembrete sozinho. |
+| `create_task` | Cria a tarefa; `due_at` futuro gera lembrete automático no mesmo horário. |
 | `list_tasks` | Lista pendentes, atrasadas, concluídas ou todas. |
 | `update_task` | Altera título, notas, prioridade, prazo ou projeto. |
 | `complete_task` | Marca como concluída. |

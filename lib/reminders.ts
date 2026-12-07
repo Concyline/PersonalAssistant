@@ -25,6 +25,11 @@ export interface Reminder {
   remind_local: string;
 }
 
+export interface DueReminder extends Reminder {
+  telegram_chat_id: string;
+  claim_token: string;
+}
+
 export interface ListRemindersFilters {
   task_id?: string;
   pending_only?: boolean;
@@ -53,6 +58,13 @@ function clampLimit(limit: number | undefined, fallback = 20): number {
   return Math.min(Math.max(Math.trunc(limit), 1), 50);
 }
 
+function clampClaimLimit(limit: number): number {
+  if (Number.isNaN(limit)) return 0;
+  return Math.min(Math.max(Math.trunc(limit), 0), 50);
+}
+
+const REMINDER_CLAIM_LEASE_MS = 10 * 60 * 1000;
+
 function rowToReminder(row: Record<string, unknown>): Reminder {
   return {
     id: String(row.id),
@@ -67,6 +79,7 @@ function rowToReminder(row: Record<string, unknown>): Reminder {
 }
 
 export async function setReminder(
+  tenantId: string,
   taskId: string,
   remindAt: string,
 ): Promise<Reminder> {
@@ -77,8 +90,8 @@ export async function setReminder(
   }
 
   const task = await getDb().execute({
-    sql: "SELECT id, status FROM tasks WHERE id = ?",
-    args: [taskId],
+    sql: "SELECT id, status FROM tasks WHERE id = ? AND tenant_id = ?",
+    args: [taskId, tenantId],
   });
 
   const row = task.rows[0];
@@ -89,6 +102,22 @@ export async function setReminder(
 
   if (row.status !== "open") {
     throw new Error("Só é possível criar lembrete para tarefa aberta.");
+  }
+
+  const existing = await getDb().execute({
+    sql: `SELECT r.*, t.title AS task_title, t.status AS task_status
+          FROM reminders r
+          JOIN tasks t ON t.id = r.task_id
+          WHERE r.task_id = ? AND t.tenant_id = ?
+            AND r.remind_at = ? AND r.sent_at IS NULL
+          LIMIT 1`,
+    args: [taskId, tenantId, normalized],
+  });
+
+  const existingRow = existing.rows[0];
+
+  if (existingRow) {
+    return rowToReminder(existingRow as Record<string, unknown>);
   }
 
   const id = crypto.randomUUID();
@@ -104,8 +133,8 @@ export async function setReminder(
     sql: `SELECT r.*, t.title AS task_title, t.status AS task_status
           FROM reminders r
           JOIN tasks t ON t.id = r.task_id
-          WHERE r.id = ?`,
-    args: [id],
+          WHERE r.id = ? AND t.tenant_id = ?`,
+    args: [id, tenantId],
   });
 
   const created = result.rows[0];
@@ -118,10 +147,11 @@ export async function setReminder(
 }
 
 export async function listReminders(
+  tenantId: string,
   filters: ListRemindersFilters = {},
 ): Promise<Reminder[]> {
-  const conditions: string[] = ["1 = 1"];
-  const args: (string | number)[] = [];
+  const conditions: string[] = ["t.tenant_id = ?"];
+  const args: (string | number)[] = [tenantId];
 
   if (filters.task_id) {
     conditions.push("r.task_id = ?");
@@ -160,11 +190,17 @@ export async function listReminders(
   );
 }
 
-export async function cancelReminder(id: string): Promise<void> {
+export async function cancelReminder(
+  tenantId: string,
+  id: string,
+): Promise<void> {
   const db = getDb();
   const result = await db.execute({
-    sql: "SELECT id, sent_at FROM reminders WHERE id = ?",
-    args: [id],
+    sql: `SELECT r.id, r.sent_at
+          FROM reminders r
+          JOIN tasks t ON t.id = r.task_id
+          WHERE r.id = ? AND t.tenant_id = ?`,
+    args: [id, tenantId],
   });
 
   const row = result.rows[0];
@@ -178,47 +214,127 @@ export async function cancelReminder(id: string): Promise<void> {
   }
 
   await db.execute({
-    sql: "DELETE FROM reminders WHERE id = ?",
-    args: [id],
+    sql: `DELETE FROM reminders
+          WHERE id = ?
+            AND task_id IN (
+              SELECT id FROM tasks WHERE tenant_id = ?
+            )`,
+    args: [id, tenantId],
   });
 }
 
 export async function claimDueReminders(
   at = nowIso(),
   limit = 50,
-): Promise<Reminder[]> {
-  const result = await getDb().execute({
-    sql: `SELECT r.*, t.title AS task_title, t.status AS task_status
-          FROM reminders r
-          JOIN tasks t ON t.id = r.task_id
-          WHERE r.sent_at IS NULL
-            AND r.remind_at <= ?
-            AND t.status = 'open'
-          ORDER BY r.remind_at ASC
-          LIMIT ?`,
-    args: [at, clampLimit(limit)],
-  });
+): Promise<DueReminder[]> {
+  const claimAt = normalizeInstant(at, "at");
+  const claimLimit = clampClaimLimit(limit);
 
-  return result.rows.map((row) =>
-    rowToReminder(row as Record<string, unknown>),
-  );
+  if (claimLimit === 0) return [];
+
+  const claimToken = crypto.randomUUID();
+  const claimExpiresAt = new Date(
+    Date.parse(claimAt) + REMINDER_CLAIM_LEASE_MS,
+  ).toISOString();
+  const tx = await getDb().transaction("write");
+
+  try {
+    const candidates = await tx.execute({
+      sql: `SELECT r.id
+            FROM reminders r
+            JOIN tasks t ON t.id = r.task_id
+            JOIN user_profiles u
+              ON u.tenant_id = t.tenant_id AND u.telegram_chat_id IS NOT NULL
+            WHERE r.sent_at IS NULL
+              AND r.remind_at <= ?
+              AND t.status = 'open'
+              AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= ?)
+            ORDER BY r.remind_at ASC, r.id ASC
+            LIMIT ?`,
+      args: [claimAt, claimAt, claimLimit],
+    });
+    const candidateIds = candidates.rows.map((row) => String(row.id));
+
+    if (candidateIds.length === 0) {
+      await tx.commit();
+      return [];
+    }
+
+    const placeholders = candidateIds.map(() => "?").join(", ");
+    const claimUpdate = await tx.execute({
+      sql: `UPDATE reminders
+            SET claim_token = ?, claim_expires_at = ?
+            WHERE id IN (${placeholders})
+              AND sent_at IS NULL
+              AND (claim_expires_at IS NULL OR claim_expires_at <= ?)`,
+      args: [claimToken, claimExpiresAt, ...candidateIds, claimAt],
+    });
+
+    if (claimUpdate.rowsAffected === 0) {
+      await tx.commit();
+      return [];
+    }
+
+    const result = await tx.execute({
+      sql: `SELECT r.*, t.title AS task_title, t.status AS task_status,
+              u.telegram_chat_id
+            FROM reminders r
+            JOIN tasks t ON t.id = r.task_id
+            JOIN user_profiles u
+              ON u.tenant_id = t.tenant_id AND u.telegram_chat_id IS NOT NULL
+            WHERE r.id IN (${placeholders})
+              AND r.sent_at IS NULL
+              AND r.remind_at <= ?
+              AND t.status = 'open'
+              AND r.claim_token = ?
+              AND r.claim_expires_at = ?
+            ORDER BY r.remind_at ASC, r.id ASC`,
+      args: [
+        ...candidateIds,
+        claimAt,
+        claimToken,
+        claimExpiresAt,
+      ],
+    });
+
+    const claimedReminders = result.rows.map((row) => ({
+      ...rowToReminder(row as Record<string, unknown>),
+      telegram_chat_id: String(row.telegram_chat_id),
+      claim_token: claimToken,
+    }));
+
+    await tx.commit();
+
+    return claimedReminders;
+  } catch (error) {
+    await tx.rollback();
+    throw error;
+  }
 }
 
 export async function markReminderSent(
   id: string,
+  claimToken: string,
   at = nowIso(),
 ): Promise<void> {
+  const sentAt = normalizeInstant(at, "at");
   const result = await getDb().execute({
-    sql: "UPDATE reminders SET sent_at = ? WHERE id = ? AND sent_at IS NULL",
-    args: [at, id],
+    sql: `UPDATE reminders
+          SET sent_at = ?, claim_token = NULL, claim_expires_at = NULL
+          WHERE id = ?
+            AND sent_at IS NULL
+            AND claim_token = ?
+            AND claim_expires_at > ?`,
+    args: [sentAt, id, claimToken, sentAt],
   });
 
   if (result.rowsAffected === 0) {
-    throw new Error("Lembrete não encontrado ou já marcado como enviado.");
+    throw new Error("A reserva do lembrete expirou ou não é mais válida.");
   }
 }
 
 export async function getAgenda(
+  tenantId: string,
   fromDateKey: string,
   toDateKey: string,
   includeDone = false,
@@ -232,12 +348,13 @@ export async function getAgenda(
 }> {
   const { start, endExclusive } = localDayRangeUtc(fromDateKey, toDateKey);
   const conditions = [
+    "t.tenant_id = ?",
     "t.due_at IS NOT NULL",
     "t.due_at >= ?",
     "t.due_at < ?",
     "t.status != 'cancelled'",
   ];
-  const args: string[] = [start, endExclusive];
+  const args: string[] = [tenantId, start, endExclusive];
 
   if (!includeDone) {
     conditions.push("t.status = 'open'");
@@ -246,7 +363,8 @@ export async function getAgenda(
   const tasksResult = await getDb().execute({
     sql: `SELECT t.*, p.name AS project_name
           FROM tasks t
-          LEFT JOIN projects p ON p.id = t.project_id
+          LEFT JOIN projects p
+            ON p.id = t.project_id AND p.tenant_id = t.tenant_id
           WHERE ${conditions.join(" AND ")}
           ORDER BY t.due_at ASC
           LIMIT 100`,

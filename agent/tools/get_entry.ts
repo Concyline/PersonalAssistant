@@ -1,6 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { getEntryWithLinks } from "../../lib/entries";
+import { tenantIdFromContext } from "../tenant";
 
 export default defineTool({
   description:
@@ -8,8 +9,11 @@ export default defineTool({
   inputSchema: z.object({
     entry_id: z.string().uuid().describe("ID da entrada."),
   }),
-  async execute({ entry_id }) {
-    const result = await getEntryWithLinks(entry_id);
+  async execute({ entry_id }, ctx) {
+    const result = await getEntryWithLinks(
+      await tenantIdFromContext(ctx),
+      entry_id,
+    );
 
     if (!result) {
       throw new Error("Entrada não encontrada.");

@@ -1,10 +1,10 @@
 ---
 type: Decision
 title: "Memória: preferências duráveis"
-description: Decisão registrada de usar fileMemory + Vercel Blob; ainda não implementada.
+description: Memória geral via fileMemory + Vercel Blob ainda não implementada; nome preferido e modo de resposta são configurações operacionais por tenant.
 tags: [decisao, memoria, preferencias, pendente]
 status: draft
-generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
+generated: { by: opencode/gpt-6-luna, at: 2026-11-24T20:03:48Z }
 sources:
   - id: plan
     resource: ../references/plan.md
@@ -17,7 +17,7 @@ Preferências como "prefiro reuniões de manhã" deveriam sobreviver a novas ses
 
 # Estado atual
 
-**Não implementado.** Não existe `agent/memory/`; as instructions atuais avisam que preferências duráveis ainda não têm tool e que o assistente não deve prometer lembrar entre conversas.
+**Parcial.** A memória geral ainda não está implementada e não existe `agent/memory/`. O nome preferido fica em `user_profiles` e o modo de resposta texto/voz do Telegram em `telegram_preferences`, ambos por tenant; isso não substitui a decisão de memória geral.
 
 # Decisão registrada
 
@@ -32,13 +32,13 @@ Quando for implementado:
 
 | Alternativa | Por que não agora |
 | --- | --- |
-| Provider próprio | Complexidade desnecessária para um usuário. |
+| Provider próprio | Complexidade além da necessidade atual. |
 | Tabela `entries` como memória | Mistura conhecimento curado com preferências operacionais. |
 | Não ter memória | Limita a experiência, mas é o estado atual. |
 
 # Consequências
 
-- Hoje, o assistente não lembra preferências entre conversas.
+- Preferências gerais ainda não são lembradas entre conversas; o modo de resposta Telegram é a exceção operacional documentada em [Telegram](/integrations/telegram.md).
 - A decisão precisa ser implementada ou revista; enquanto isso, `status: draft`.
 - Ao implementar, atualizar este conceito, as instructions e o `log.md`.
 

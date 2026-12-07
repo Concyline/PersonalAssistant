@@ -1,0 +1,142 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "minha zaia",
+      "intents": [
+        {
+          "name": "HojeIntent",
+          "samples": [
+            "qual minha agenda para hoje",
+            "qual é minha agenda de hoje",
+            "qual é a minha agenda de hoje",
+            "minha agenda de hoje",
+            "agenda de hoje",
+            "o que eu tenho para hoje",
+            "o que tenho para hoje",
+            "o que eu tenho hoje",
+            "o que temos para hoje agendado",
+            "o que está agendado para hoje",
+            "o que eu tenho agendado para hoje",
+            "quais são meus compromissos de hoje",
+            "quais são os meus compromissos de hoje",
+            "quais são minhas tarefas de hoje",
+            "quais são as minhas tarefas de hoje",
+            "minhas tarefas de hoje",
+            "minhas tarefas para hoje",
+            "tarefas de hoje",
+            "quais tarefas eu tenho para hoje",
+            "o que eu preciso fazer hoje",
+            "o que eu tenho que fazer hoje",
+            "tem algo para hoje",
+            "o que está marcado para hoje"
+          ]
+        },
+        {
+          "name": "DiaIntent",
+          "slots": [
+            {
+              "name": "date",
+              "type": "AMAZON.DATE"
+            }
+          ],
+          "samples": [
+            "qual minha agenda para {date}",
+            "qual é minha agenda de {date}",
+            "qual é a minha agenda de {date}",
+            "minha agenda de {date}",
+            "agenda de {date}",
+            "o que eu tenho para {date}",
+            "o que tenho para {date}",
+            "o que está agendado para {date}",
+            "o que eu tenho agendado para {date}",
+            "quais são meus compromissos de {date}",
+            "quais são minhas tarefas de {date}",
+            "minhas tarefas para {date}",
+            "quais tarefas eu tenho para {date}",
+            "o que eu preciso fazer {date}"
+          ]
+        },
+        {
+          "name": "CriarTarefaIntent",
+          "slots": [
+            {
+              "name": "description",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "crie uma tarefa {description}",
+            "criar tarefa {description}",
+            "agende {description}",
+            "agendar {description}",
+            "adicione {description} na minha agenda",
+            "adicione {description} à minha agenda",
+            "marque {description}",
+            "coloque {description} na minha agenda"
+          ]
+        },
+        {
+          "name": "CriarLembreteIntent",
+          "slots": [
+            {
+              "name": "description",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "me lembre de {description}",
+            "me lembra de {description}",
+            "lembre de {description}",
+            "crie um lembrete {description}",
+            "criar lembrete {description}",
+            "me avise {description}",
+            "me avise sobre {description}",
+            "me avise para {description}"
+          ]
+        },
+        {
+          "name": "AskZaIAIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "pergunte {query}",
+            "me diga {query}",
+            "quero saber {query}",
+            "fale sobre {query}",
+            "consulte {query}",
+            "pesquise {query}",
+            "procure {query}",
+            "o que você sabe sobre {query}",
+            "me explique {query}",
+            "responda {query}"
+          ]
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        }
+      ],
+      "types": []
+    }
+  }
+}
