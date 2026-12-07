@@ -38,4 +38,6 @@
 * **Deploy**: Env vars do Telegram, Turso, Groq, Gemini e opencode-go adicionadas à produção na Vercel; SSO/deployment protection desativado; webhook conferido em `/telegram/inbound`.
 * **Fix**: Aplicadas as migrações `0005_telegram_rate_limit.sql` e `0007_reminder_claims.sql` no Turso; sem elas o canal Telegram descartava todas as mensagens (`no such table: telegram_rate_limits`).
 * **Fix**: O canal Telegram passou a usar `uploadPolicy: "disabled"`, porque o modelo atual não aceita visão e fotos/documentos quebravam a sessão (`model not supported for vision`).
+* **Update**: `agent/instructions.md` ganhou a seção **Limites**: o agente não cria arquivos de código nem executa código; trechos de código só como texto explicativo; subagentes herdam os mesmos limites.
 * **Docs**: Runbooks de troubleshooting, deploy e migrações atualizados com os sintomas e correções deste dia; `knowledge/integrations/telegram.md` registra o `uploadPolicy`.
+* **Docs**: `product/vision.md` e `architecture/overview.md` registram os limites de código; desenvolvimento de software entra explicitamente como fora do v1.

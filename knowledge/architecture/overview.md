@@ -112,6 +112,7 @@ Telegram Bot API                 sendVoice
 - O mesmo banco Turso é usado em local, preview e produção.
 - Segredos vivem apenas em `.env.local` e nas env vars da Vercel.
 - `agent/agent.ts` usa `defaultTools: false`: `bash`, `read_file`, `write_file`, `edit_file`, `web_fetch` e `web_search` do eve estão desligadas. O tool `agent` é reexportado em `agent/tools/agent.ts` para delegação.
+- O agente não é um ambiente de programação: não cria arquivos de código nem executa código. Trechos de código são apenas texto explicativo. Subagentes são cópias do agente raiz, herdam esses limites e não recebem o próprio tool `agent`.
 - A Alexa é reativa; proatividade no Echo exige Proactive Events.
 - Agendamento por voz cria tarefa/lembrete no Turso; o aviso segue no Telegram.
 - Toda tarefa com `due_at` futuro cria lembrete automático no mesmo horário.

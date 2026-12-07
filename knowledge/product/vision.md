@@ -4,7 +4,7 @@ title: Visão e escopo da ZaIA
 description: Assistente multiusuário em português no Telegram, com dados isolados por conta, rotina e segundo cérebro.
 tags: [produto, visao, escopo]
 status: stable
-generated: { by: opencode/gpt-6-luna, at: 2026-11-24T20:43:09Z }
+generated: { by: opencode/iceman-contributor-free, at: 2026-12-07T19:20:00Z }
 sources:
   - id: plan
     resource: ../references/plan.md
@@ -53,6 +53,7 @@ Pessoas que conversam individualmente com o bot pelo Telegram. Cada conta tem ca
 | Google Calendar / Gmail | Fora do v1 |
 | Frontend web | Fora do v1 |
 | WhatsApp, finanças e grupos compartilhados | Fora do v1 |
+| Desenvolvimento de software (criar arquivos ou executar código) | Fora do v1 |
 
 # Realidade vs. plano
 
@@ -65,6 +66,7 @@ O [Plano de Projeto](/references/plan.md) é aspiracional em alguns pontos. Hoje
 # Princípios
 
 - O modelo não inventa dados: se a tool não retornou, diga que não sabe.
+- O agente não é um ambiente de programação: não cria arquivos de código nem executa código; subagentes seguem os mesmos limites.
 - Leitura é livre; escrita destrutiva pede confirmação.
 - O banco guarda UTC; a conversa mostra `America/Sao_Paulo`.
 - O conhecimento deve ser fácil de recuperar, conectar e revisar.
