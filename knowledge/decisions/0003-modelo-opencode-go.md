@@ -20,9 +20,10 @@ O agente precisa de tool calling confiável, boa qualidade em português e custo
 Usar `@ai-sdk/openai-compatible` com:
 
 - `baseURL: https://opencode.ai/inference/go/openai/v1`
-- Modelo `deepseek-v4.1-flash`
+- Modelo `deepseek-v4.1-flash` — nome de exibição "DeepSeek V4.1 Flash 1017" no provider (`canonical_id: deepseek/deepseek-v4.1-flash-1017`, release 2026-10-17)
 - `reasoning: high`
 - Contexto declarado de 1M tokens
+- Entrada de texto e imagem; saída de texto (conforme `GET /v1/models` do provider)
 - `OPENCODE_GO_API_KEY` como segredo
 
 # Alternativas

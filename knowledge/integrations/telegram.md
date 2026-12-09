@@ -26,7 +26,7 @@ generated: { by: opencode/gpt-6-luna, at: 2026-11-24T20:03:48Z }
 - Cria `user_profiles` para IDs novos e pergunta como a pessoa quer ser chamada.
 - Dados, projetos e preferências ficam isolados por tenant; grupos e bots são ignorados.
 - `/identidade` inicia a edição do nome preferido; também é possível pedir a alteração em linguagem natural.
-- `uploadPolicy: "disabled"`: fotos e documentos não chegam ao modelo enquanto ele não aceitar visão.
+- `uploadPolicy: "disabled"` em `agent/channels/telegram.ts`: fotos e documentos não chegam ao modelo. A restrição foi adotada com o modelo de emergência sem visão em 2026-12-07; o `deepseek-v4.1-flash` atual aceita imagem no provider, mas reativar uploads é mudança de comportamento separada e exige teste com foto/documento.
 
 # Rota de áudio
 

@@ -83,7 +83,7 @@ flowchart LR
 | Camada | Tecnologia |
 | --- | --- |
 | Runtime do agente | [eve](https://eve.dev) 1.x |
-| Modelo | `deepseek-v4.1-flash` via opencode-go, reasoning `high`, contexto de 1M tokens |
+| Modelo | `deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1017) via opencode-go, reasoning `high`, contexto de 1M tokens; entrada de texto e imagem |
 | Canais | Telegram privado multiusuário; Alexa opcional para a conta proprietária autorizada |
 | Transcrição | Groq `whisper-large-v3-turbo` |
 | Voz de saída opcional | Gemini `gemini-3.8-flash-tts` (free tier) |
@@ -103,10 +103,12 @@ flowchart LR
 │   └── tools/                # 23 tools tipadas com Zod
 ├── db/
 │   └── migrations/           # schema versionado do Turso
+├── docs/                     # diagrama do harness e modelo de interação da Alexa
 ├── lib/                      # domínio: tarefas, lembretes, projetos, entradas e tempo
 ├── knowledge/                # bundle OKF v0.2 com a documentação durável
 ├── scripts/
 │   └── migrate.ts            # runner de migrações
+├── tests/                    # testes automatizados (multi-tenant)
 └── package.json
 ```
 
@@ -156,6 +158,8 @@ O deploy é feito na Vercel pelo eve:
 npx eve link --project <projeto> --non-interactive
 npx eve deploy --non-interactive --yes
 ```
+
+Produção atual: [lumia-assistant.vercel.app](https://lumia-assistant.vercel.app), com `deepseek-v4.1-flash` (deploy Ready em 2026-12-09).
 
 As variáveis de ambiente precisam existir no projeto da Vercel; o `eve deploy` puxa uma cópia para o `.env.local` local, mas **não** envia segredos locais para a nuvem. O passo a passo completo está em [Deploy](knowledge/operations/deploy.md).
 
