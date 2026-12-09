@@ -48,6 +48,12 @@ npx vercel inspect <dominio-de-producao>
 
 # Publicação atual
 
+- Em 2026-12-09, o deploy de produção `dpl_3J6LEC181EdH35UfvKhz9bSaPCn1` (commit `fd8d422`) ficou `Ready` em `https://lumia-assistant.vercel.app` com `deepseek-v4.1-flash` (`reasoning: "high"`).
+- `OPENCODE_GO_API_KEY` foi sobrescrita em Production na Vercel a partir do `.env.local` local via `vercel env add --force`; o valor não foi exibido nem commitado.
+- Verificação pós-deploy: o domínio aponta para o deploy novo; `POST /telegram/inbound` sem secret retorna `401`; `POST /alexa` sem assinatura retorna `401`; `getWebhookInfo` confirma `https://lumia-assistant.vercel.app/telegram/inbound` com `allowed_updates: [message, callback_query]`, `pending_update_count=0` e sem erro registrado.
+
+# Publicação de 2026-12-07
+
 - Em 2026-12-07, o deploy de produção ficou `Ready` em `https://lumia-assistant.vercel.app` com o modelo de emergência `iceman-contributor-free` (`reasoning: "xhigh"`).
 - As variáveis de Telegram, Turso, Groq, Gemini, Alexa e `OPENCODE_GO_API_KEY` foram gravadas em Production na Vercel via `vercel env add`.
 - O SSO/Deployment Protection do projeto foi desativado (`vercel project protection disable lumia-assistant --sso`); sem isso o webhook do Telegram recebe 401.

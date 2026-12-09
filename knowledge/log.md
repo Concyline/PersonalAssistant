@@ -45,3 +45,4 @@
 ## 2026-12-09
 
 * **Update**: `agent/agent.ts` voltou a usar `deepseek-v4.1-flash` com `reasoning: "high"` (provider opencode-go, contexto de 1M tokens); o `iceman-contributor-free` (`reasoning: "xhigh"`) ficou comentado como modelo de emergência. Chave via `OPENCODE_GO_API_KEY` em `.env.local`, sem mudança de nome da variável.
+* **Deploy**: Publicado em produção na Vercel (`dpl_3J6LEC181EdH35UfvKhz9bSaPCn1`, `Ready`, commit `fd8d422`) com `deepseek-v4.1-flash`; `OPENCODE_GO_API_KEY` de `.env.local` gravada em Production via `vercel env add --force`; rotas `/telegram/inbound` e `/alexa` retornam `401` sem secret/assinatura e webhook conferido sem erro.
