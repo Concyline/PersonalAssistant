@@ -41,3 +41,7 @@
 * **Update**: `agent/instructions.md` ganhou a seção **Limites**: o agente não cria arquivos de código nem executa código; trechos de código só como texto explicativo; subagentes herdam os mesmos limites.
 * **Docs**: Runbooks de troubleshooting, deploy e migrações atualizados com os sintomas e correções deste dia; `knowledge/integrations/telegram.md` registra o `uploadPolicy`.
 * **Docs**: `product/vision.md` e `architecture/overview.md` registram os limites de código; desenvolvimento de software entra explicitamente como fora do v1.
+
+## 2026-12-09
+
+* **Update**: `agent/agent.ts` voltou a usar `deepseek-v4.1-flash` com `reasoning: "high"` (provider opencode-go, contexto de 1M tokens); o `iceman-contributor-free` (`reasoning: "xhigh"`) ficou comentado como modelo de emergência. Chave via `OPENCODE_GO_API_KEY` em `.env.local`, sem mudança de nome da variável.

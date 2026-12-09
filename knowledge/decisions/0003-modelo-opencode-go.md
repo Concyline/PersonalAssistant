@@ -42,6 +42,8 @@ Usar `@ai-sdk/openai-compatible` com:
 
 > **Nota (2026-12-07):** por emergência, o modelo ativo passou a ser `iceman-contributor-free` com `reasoning: "xhigh"`; a configuração do `deepseek-v4.1-flash` ficou comentada em `agent/agent.ts` para restauração futura. Ver [Overview](/architecture/overview.md) e [log](/log.md).
 
+> **Nota (2026-12-09):** modelo restaurado para `deepseek-v4.1-flash` com `reasoning: "high"` em `agent/agent.ts`, usando `OPENCODE_GO_API_KEY` de `.env.local`; o `iceman-contributor-free` ficou comentado como emergência.
+
 # Relações
 
 - [Arquitetura](/architecture/overview.md)

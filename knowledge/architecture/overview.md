@@ -37,7 +37,7 @@ Telegram Bot API                 sendVoice
 
 | Componente | Arquivo | Papel |
 | --- | --- | --- |
-| Modelo | `agent/agent.ts` | Provider opencode-go, modelo de emergência `iceman-contributor-free`, reasoning `xhigh`, contexto de 1M tokens. O `deepseek-v4.1-flash` (reasoning high) está comentado para restauração. |
+| Modelo | `agent/agent.ts` | Provider opencode-go, modelo `deepseek-v4.1-flash`, reasoning `high`, contexto de 1M tokens. O `iceman-contributor-free` (reasoning `xhigh`) está comentado como modelo de emergência. |
 | Persona | `agent/instructions.md` | ZaIA: segundo cérebro, rotina, estilo PT-BR e regras de tools. |
 | Tools | `agent/tools/*.ts` | 23 tools de domínio + `agent` de delegação; validam entrada e chamam `lib/`. |
 | Canal eve | `agent/channels/eve.ts` | Acesso da TUI e de deployments via Vercel OIDC. |
