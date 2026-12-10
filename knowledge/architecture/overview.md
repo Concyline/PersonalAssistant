@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Visão geral da arquitetura
-description: Como Telegram, eve, tools e Turso se conectam.
+description: Como Telegram, Alexa, Android, eve, tools e Turso se conectam.
 tags: [arquitetura, eve, telegram, turso, vercel]
 status: stable
 generated: { by: opencode/gpt-6-luna, at: 2026-11-24T20:03:48Z }
@@ -43,6 +43,7 @@ Telegram Bot API                 sendVoice
 | Canal eve | `agent/channels/eve.ts` | Acesso da TUI e de deployments via Vercel OIDC. |
 | Canal Telegram | `agent/channels/telegram.ts` | Aceita apenas conversas privadas, usa `message.from.id` como tenant, cadastra a pessoa e persiste o modo de resposta. |
 | Canal Alexa | `agent/channels/alexa.ts` | Skill de voz; valida assinatura e responde em texto para o Echo. |
+| Canal Android | `agent/channels/android.ts` | HTTP síncrono pro app; Bearer pessoal, tenant proprietário do Telegram e resposta JSON com o `reply` do turno. |
 | Rota de áudio | `agent/channels/telegram-audio.ts` | Transcreve voz/áudio e encaminha o update como texto. |
 | Preferência de resposta | `lib/response-preferences.ts`, `db/migrations/0003_telegram_preferences.sql` | Persiste modo texto/voz por usuário do Telegram. |
 | Perfil e tenants | `lib/user-profiles.ts`, `agent/tenant.ts`, `db/migrations/0004_multi_tenant.sql` | Cadastra o nome preferido e propaga o tenant autenticado para as tools. |
@@ -93,6 +94,14 @@ Telegram Bot API                 sendVoice
 4. A resposta é limpa para voz e devolvida em `outputSpeech`.
 5. A skill Alexa atualmente autorizada usa o tenant proprietário configurado; novos usuários do Telegram recebem tenants independentes.
 
+## Mensagem pelo app Android
+
+1. O app envia `POST /android/messages` com Bearer pessoal e um `conversationId` estável por conversa.
+2. O canal valida o token contra `ANDROID_API_KEY`, resolve o tenant proprietário e carrega o mesmo cadastro do Telegram.
+3. A mensagem entra na sessão `android:<tenant>:<conversationId>` (`turnPolicy: "queue"`), com o mesmo agente, tools e Turso dos outros canais; a resposta é sempre texto.
+4. O canal aguarda o turno (`delivery.result()`, até 120 s) e devolve `{reply, outcome, interactions}`; `POST /android/conversations/:id/cancel` cancela o turno em andamento.
+5. Lembretes proativos continuam só no Telegram: push pro app (FCM) está fora do v1.
+
 ## Rotina proativa
 
 1. O cron `*/15 * * * *` executa `sendDueReminders()`.
@@ -127,4 +136,5 @@ Telegram Bot API                 sendVoice
 - [Tempo](/domain/time.md)
 - [Telegram](/integrations/telegram.md)
 - [Alexa](/integrations/alexa.md)
+- [Android](/integrations/android.md)
 - [Deploy](/operations/deploy.md)

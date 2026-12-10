@@ -35,6 +35,7 @@ Este bundle guarda o conhecimento durável da ZaIA. Leia este índice primeiro e
 
 * [Telegram](integrations/telegram.md) - canal privado multiusuário, cadastro, transcrição Groq e modo de resposta texto/voz via Gemini TTS.
 * [Alexa](integrations/alexa.md) - skill de voz, assinatura, allowlist e limites.
+* [Android](integrations/android.md) - canal HTTP síncrono pro app, Bearer pessoal e mesmo tenant do Telegram.
 
 # Operações
 

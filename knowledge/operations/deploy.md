@@ -25,7 +25,8 @@ generated: { by: opencode/iceman-contributor-free, at: 2026-12-07T19:00:00Z }
 | `TELEGRAM_BOT_TOKEN` | Sim | Canal, lembretes e áudio. |
 | `TELEGRAM_BOT_USERNAME` | Sim | Canal nativo. |
 | `TELEGRAM_WEBHOOK_SECRET_TOKEN` | Sim | Webhook. |
-| `TELEGRAM_LEGACY_OWNER_ID` | Sim, com dados legados ou Alexa | ID do tenant proprietário, usado no backfill e pela conta Alexa atual. |
+| `TELEGRAM_LEGACY_OWNER_ID` | Sim, com dados legados, Alexa ou Android | ID do tenant proprietário, usado no backfill e pelas contas Alexa/Android atuais. |
+| `ANDROID_API_KEY` | Só para Android | Bearer pessoal exigido nas rotas `/android/*`; sem ela o canal responde `503`. |
 | `GROQ_API_KEY` | Só para áudio | Transcrição. |
 | `GEMINI_API_KEY` | Só para resposta falada | Gemini TTS gratuito; usado enquanto o modo de voz estiver ativo. |
 | `ALEXA_SKILL_ID` | Só para Alexa | Validação do `applicationId`. |
@@ -48,7 +49,13 @@ npx vercel inspect <dominio-de-producao>
 
 # Publicação atual
 
-- Em 2026-12-09, o deploy de produção `dpl_3J6LEC181EdH35UfvKhz9bSaPCn1` (commit `fd8d422`) ficou `Ready` em `https://lumia-assistant.vercel.app` com `deepseek-v4.1-flash` (`reasoning: "high"`).
+- Em 2026-12-10, o deploy de produção `lumia-assistant-higfi4479-aureo-joses-projects.vercel.app` ficou `Ready` em `https://lumia-assistant.vercel.app` com o canal Android (`agent/channels/android.ts`), sem tocar nos canais Telegram/Alexa.
+- `ANDROID_API_KEY` (valor gerado localmente, não exibido nem commitado) foi gravada em Production e Preview via `vercel env add`.
+- Verificação pós-deploy: `POST /android/messages` sem token retorna `401` e com token e corpo vazio retorna `400`; `POST /telegram/inbound` sem secret retorna `401`; `POST /alexa` sem assinatura retorna `401`.
+
+# Publicação de 2026-12-09
+
+- O deploy de produção `dpl_3J6LEC181EdH35UfvKhz9bSaPCn1` (commit `fd8d422`) ficou `Ready` em `https://lumia-assistant.vercel.app` com `deepseek-v4.1-flash` (`reasoning: "high"`).
 - `OPENCODE_GO_API_KEY` foi sobrescrita em Production na Vercel a partir do `.env.local` local via `vercel env add --force`; o valor não foi exibido nem commitado.
 - Verificação pós-deploy: o domínio aponta para o deploy novo; `POST /telegram/inbound` sem secret retorna `401`; `POST /alexa` sem assinatura retorna `401`; `getWebhookInfo` confirma `https://lumia-assistant.vercel.app/telegram/inbound` com `allowed_updates: [message, callback_query]`, `pending_update_count=0` e sem erro registrado.
 
@@ -89,5 +96,6 @@ npx vercel inspect <dominio-de-producao>
 
 - [Telegram](/integrations/telegram.md)
 - [Alexa](/integrations/alexa.md)
+- [Android](/integrations/android.md)
 - [Migrações](/operations/migrations.md)
 - [Troubleshooting](/operations/troubleshooting.md)

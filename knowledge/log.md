@@ -47,3 +47,11 @@
 * **Update**: `agent/agent.ts` voltou a usar `deepseek-v4.1-flash` com `reasoning: "high"` (provider opencode-go, contexto de 1M tokens); o `iceman-contributor-free` (`reasoning: "xhigh"`) ficou comentado como modelo de emergência. Chave via `OPENCODE_GO_API_KEY` em `.env.local`, sem mudança de nome da variável.
 * **Deploy**: Publicado em produção na Vercel (`dpl_3J6LEC181EdH35UfvKhz9bSaPCn1`, `Ready`, commit `fd8d422`) com `deepseek-v4.1-flash`; `OPENCODE_GO_API_KEY` de `.env.local` gravada em Production via `vercel env add --force`; rotas `/telegram/inbound` e `/alexa` retornam `401` sem secret/assinatura e webhook conferido sem erro.
 * **Docs**: Documentação alinhada ao modelo restaurado — nome de exibição DeepSeek V4.1 Flash 1017 (`deepseek-v4.1-flash`, texto e imagem) registrado em README, overview e decisão 0003; `knowledge/integrations/telegram.md` e o comentário em `agent/channels/telegram.ts` corrigidos (`uploadPolicy` segue desabilitada; reativar uploads é mudança separada).
+
+## 2026-12-10
+
+* **Creation**: Adicionado o canal Android (`agent/channels/android.ts`): `POST /android/messages` síncrono com Bearer pessoal (`ANDROID_API_KEY`), sessão `android:<tenant>:<conversationId>` e resposta `{reply, outcome, interactions}`; `POST /android/conversations/:id/cancel` cancela o turno.
+* **Update**: `agent/tenant.ts` ganhou o branch `android` espelhando o Telegram (valida `tenant_id`/`principalId` e nome preferido); o token resolve para o tenant proprietário, então Android, Telegram e Alexa compartilham os mesmos dados.
+* **Test**: `tests/multi-tenant.test.ts` cobre o tenant Android nos dois sentidos (tarefa criada no app aparece no Telegram e vice-versa) e `npm run typecheck`/`npm test` passam; em `eve dev`, sem token `401`, corpo inválido `400`, cancel sem sessão `404` e mensagem válida `200` com o `reply` real da ZaIA.
+* **Docs**: Criado `knowledge/integrations/android.md`; índice, arquitetura, guia de `agent/` e runbook de deploy (nova variável `ANDROID_API_KEY`) atualizados.
+* **Deploy**: Publicado em produção (`lumia-assistant-higfi4479-aureo-joses-projects.vercel.app`, `Ready` em `https://lumia-assistant.vercel.app`) com `ANDROID_API_KEY` em Production/Preview via `vercel env add`; rotas Android `401`/`400` sem modelo e Telegram/Alexa seguem `401` sem credencial.

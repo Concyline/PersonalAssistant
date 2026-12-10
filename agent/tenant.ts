@@ -59,5 +59,26 @@ export async function tenantIdFromContext(
     return configuredTenantId;
   }
 
+  if (caller.authenticator === "android" && caller.issuer === "android") {
+    if (
+      typeof configuredTenantId !== "string" ||
+      !/^\d+$/.test(configuredTenantId) ||
+      caller.principalId !== configuredTenantId
+    ) {
+      throw new Error("A identidade do usuário do Android não é válida.");
+    }
+
+    if (!options.allowIncompleteProfile) {
+      const profile = await getUserProfile(configuredTenantId);
+      if (!profile?.preferred_name?.trim()) {
+        throw new Error(
+          "O cadastro ainda não tem nome preferido. Pergunte como a pessoa quer ser chamada e salve com update_identity antes de usar outras ferramentas.",
+        );
+      }
+    }
+
+    return configuredTenantId;
+  }
+
   return `${caller.issuer ?? caller.authenticator}:${caller.principalId}`;
 }

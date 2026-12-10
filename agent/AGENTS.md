@@ -14,7 +14,7 @@ generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
 | `agent.ts` | Define o modelo e o runtime. Não troque o modelo sem pedido explícito. |
 | `instructions.md` | Persona ZaIA, regras de uso das tools, estilo e princípios. |
 | `tools/` | 23 tools de domínio com Zod + `agent` para delegação; uma responsabilidade por arquivo. |
-| `channels/` | Entradas: eve, Telegram, Alexa e a rota de áudio. |
+| `channels/` | Entradas: eve, Telegram, Alexa, Android e a rota de áudio. |
 | `schedules/` | Rotinas proativas; hoje, `due-reminders`. |
 
 # Regras de autoria
@@ -54,6 +54,7 @@ generated: { by: opencode/deepseek-v4.1-flash, at: 2026-11-19T12:19:15Z }
 - `return_to_text`: só desativa o modo de voz após pedido explícito para voltar a respostas escritas.
 - `update_identity`: salva ou altera o nome preferido do tenant autenticado.
 - `alexa.ts`: skill de voz; valida assinatura, `applicationId` e timestamp, aplica allowlist por `userId`, responde em `outputSpeech` e cria tarefa/lembrete por voz com parser de data/hora.
+- `android.ts`: HTTP síncrono pro app Android; Bearer pessoal (`ANDROID_API_KEY`), resolve o tenant proprietário do Telegram, sessão `android:<tenant>:<conversationId>` e resposta JSON com `reply`/`interactions`.
 
 Detalhes: [integração Telegram](../knowledge/integrations/telegram.md) e [integração Alexa](../knowledge/integrations/alexa.md).
 

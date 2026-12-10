@@ -12,6 +12,7 @@ const LEGACY_UNASSIGNED_ID = "__legacy_unassigned__";
 const TENANT_A = "1111111111";
 const TENANT_B = "2222222222";
 const TOOL_TEST_TENANT_ID = "3333333333";
+const ANDROID_TEST_TENANT_ID = "4444444444";
 
 const originalEnvironment = {
   TURSO_DATABASE_URL: process.env.TURSO_DATABASE_URL,
@@ -378,6 +379,25 @@ function telegramToolContext(tenantId: string): ToolContext {
   } as unknown as ToolContext;
 }
 
+function androidToolContext(
+  tenantId: string,
+  principalId: string = tenantId,
+): ToolContext {
+  const auth = {
+    attributes: { profile_ready: "true", tenant_id: tenantId },
+    authenticator: "android",
+    issuer: "android",
+    principalId,
+    principalType: "user",
+  };
+
+  return {
+    session: {
+      auth: { current: auth, initiator: auth },
+    },
+  } as unknown as ToolContext;
+}
+
 before(async () => {
   temporaryDirectory = await mkdtemp(
     path.join(tmpdir(), "personal-assistant-multi-tenant-"),
@@ -646,4 +666,56 @@ test("bloqueia ferramentas de dados sem nome preferido e permite concluir o cada
   };
   assert.equal(listed.count, 1);
   assert.equal(listed.tasks[0]?.title, "Tarefa após cadastro");
+});
+
+test("canal Android usa o mesmo tenant do Telegram nos dois sentidos", async () => {
+  const androidContext = androidToolContext(ANDROID_TEST_TENANT_ID);
+  const telegramContext = telegramToolContext(ANDROID_TEST_TENANT_ID);
+
+  // O cadastro já existe pelo Telegram; falta só o nome preferido.
+  await userProfiles.ensureTelegramUserProfile(
+    ANDROID_TEST_TENANT_ID,
+    ANDROID_TEST_TENANT_ID,
+  );
+
+  await assert.rejects(
+    tenantIdFromContext(androidContext),
+    /cadastro ainda não tem nome preferido/,
+  );
+  await assert.rejects(
+    tenantIdFromContext(
+      androidToolContext(ANDROID_TEST_TENANT_ID, "identidade-divergente"),
+    ),
+    /identidade do usuário do Android não é válida/,
+  );
+
+  assert.deepEqual(
+    await updateIdentityTool.execute(
+      { preferred_name: "Áureo" },
+      androidContext,
+    ),
+    { preferred_name: "Áureo", updated: true },
+  );
+  assert.equal(
+    await tenantIdFromContext(androidContext),
+    ANDROID_TEST_TENANT_ID,
+  );
+
+  await createTaskTool.execute({ title: "Tarefa do app Android" }, androidContext);
+  await createTaskTool.execute({ title: "Tarefa do Telegram" }, telegramContext);
+
+  const listedOnAndroid = (await listTasksTool.execute({}, androidContext)) as {
+    tasks: Array<{ title: string }>;
+  };
+  const listedOnTelegram = (await listTasksTool.execute({}, telegramContext)) as {
+    tasks: Array<{ title: string }>;
+  };
+  const titles = (listed: { tasks: Array<{ title: string }> }) =>
+    listed.tasks.map(({ title }) => title).sort();
+
+  assert.deepEqual(titles(listedOnAndroid), [
+    "Tarefa do Telegram",
+    "Tarefa do app Android",
+  ]);
+  assert.deepEqual(titles(listedOnTelegram), titles(listedOnAndroid));
 });
