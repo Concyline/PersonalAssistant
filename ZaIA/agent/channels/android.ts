@@ -11,6 +11,13 @@ const MAX_MESSAGE_CHARS = 8_000;
 const MAX_IDEMPOTENCY_KEY_CHARS = 256;
 const REPLY_TIMEOUT_MS = 120_000;
 const CANCEL_TIMEOUT_MS = 10_000;
+const GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
+const GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
+const MAX_SPEECH_CHARS = 4_000;
+const VOICE_LOOKUP_TIMEOUT_MS = 10_000;
+const SYNTHESIS_TIMEOUT_MS = 25_000;
+
+let cachedFemalePtBrVoice: string | undefined;
 const CONVERSATION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
 type AndroidAuth = {
@@ -117,7 +124,7 @@ async function resolveAndroidAuth(
     },
     profileContext: [
       profileContext,
-      "Canal atual: app Android. Responda sempre em texto neste canal; não use send_voice_reply aqui.",
+      "Canal atual: app Android. Responda em texto curto, natural e pronto para ser falado quando houver voz; a síntese de voz deste canal é feita pelo servidor a partir da sua resposta — não use send_voice_reply aqui.",
     ].join("\n"),
     tenantId,
   };
@@ -130,6 +137,268 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isTimeout(error: unknown): boolean {
   const name = (error as { name?: unknown })?.name;
   return name === "TimeoutError" || name === "AbortError";
+}
+
+// Síntese de voz do canal Android: espelha agent/tools/send_voice_reply.ts
+// (mesma voz Gemini pt-BR, WAV -> MP3), duplicada aqui para este canal não
+// depender da tool do Telegram. Se mudar lá, mudar aqui também.
+function speechText(text: string): string {
+  return text
+    .replace(/```[^\n]*\n?([\s\S]*?)```/g, "$1")
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/^\s{0,3}#{1,6}\s*/gm, "")
+    .replace(/^\s*(?:[-*+]\s+|\d+[.)]\s+)/gm, "")
+    .replace(/[>*_~]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function femalePtBrVoice(
+  apiKey: string,
+  abortSignal: AbortSignal,
+): Promise<string> {
+  if (cachedFemalePtBrVoice) return cachedFemalePtBrVoice;
+
+  const params = new URLSearchParams({
+    language_code: "pt-BR",
+    gender: "female",
+    type: "prebuilt",
+    page_size: "100",
+  });
+  const response = await fetch(
+    `${GEMINI_API_BASE_URL}/voices?${params.toString()}`,
+    {
+      headers: { "x-goog-api-key": apiKey },
+      signal: AbortSignal.any([
+        abortSignal,
+        AbortSignal.timeout(VOICE_LOOKUP_TIMEOUT_MS),
+      ]),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Não consegui consultar as vozes pt-BR do Gemini (HTTP ${response.status}).`,
+    );
+  }
+
+  const payload = (await response.json()) as {
+    voices?: Array<{
+      id?: string;
+      type?: string;
+      gender?: string;
+      language_code?: string;
+    }>;
+  };
+  const voice = payload.voices?.find(
+    (candidate) => {
+      const gender = candidate.gender?.toLowerCase();
+      const languageCode = candidate.language_code?.toLowerCase();
+      return (
+        typeof candidate.id === "string" &&
+        candidate.type === "prebuilt" &&
+        (!gender || gender === "female") &&
+        (!languageCode || languageCode === "pt-br")
+      );
+    },
+  );
+
+  if (!voice?.id) {
+    throw new Error("O Gemini não retornou uma voz feminina pré-criada em pt-BR.");
+  }
+
+  cachedFemalePtBrVoice = voice.id;
+  return voice.id;
+}
+
+function extractWavBase64(payload: unknown): string {
+  if (typeof payload !== "object" || payload === null) {
+    throw new Error("O Gemini TTS retornou uma resposta inválida.");
+  }
+
+  const steps = (payload as { steps?: unknown }).steps;
+  if (Array.isArray(steps)) {
+    for (const step of steps) {
+      if (typeof step !== "object" || step === null) continue;
+      const candidateStep = step as { type?: unknown; content?: unknown };
+      if (candidateStep.type !== "model_output" || !Array.isArray(candidateStep.content)) {
+        continue;
+      }
+
+      for (const part of candidateStep.content) {
+        if (typeof part !== "object" || part === null) continue;
+        const candidatePart = part as { type?: unknown; data?: unknown };
+        if (candidatePart.type === "audio" && typeof candidatePart.data === "string") {
+          return candidatePart.data;
+        }
+      }
+    }
+  }
+
+  throw new Error("O Gemini TTS não retornou o áudio.");
+}
+
+function parsePcmWav(wav: Buffer): {
+  sampleRate: number;
+  samples: Float32Array;
+} {
+  if (
+    wav.length < 44 ||
+    wav.toString("ascii", 0, 4) !== "RIFF" ||
+    wav.toString("ascii", 8, 12) !== "WAVE"
+  ) {
+    throw new Error("O Gemini TTS não retornou um WAV válido.");
+  }
+
+  let audioFormat = 0;
+  let channels = 0;
+  let sampleRate = 0;
+  let bitsPerSample = 0;
+  let dataOffset = -1;
+  let dataLength = 0;
+
+  for (let offset = 12; offset + 8 <= wav.length; ) {
+    const chunkId = wav.toString("ascii", offset, offset + 4);
+    const chunkLength = wav.readUInt32LE(offset + 4);
+    const chunkOffset = offset + 8;
+    const chunkEnd = chunkOffset + chunkLength;
+    if (chunkEnd > wav.length) {
+      throw new Error("O WAV retornado pelo Gemini está incompleto.");
+    }
+
+    if (chunkId === "fmt ") {
+      if (chunkLength < 16) {
+        throw new Error("O WAV retornado pelo Gemini tem um cabeçalho inválido.");
+      }
+      audioFormat = wav.readUInt16LE(chunkOffset);
+      channels = wav.readUInt16LE(chunkOffset + 2);
+      sampleRate = wav.readUInt32LE(chunkOffset + 4);
+      bitsPerSample = wav.readUInt16LE(chunkOffset + 14);
+    } else if (chunkId === "data") {
+      dataOffset = chunkOffset;
+      dataLength = chunkLength;
+    }
+
+    offset = chunkEnd + (chunkLength % 2);
+  }
+
+  if (
+    audioFormat !== 1 ||
+    bitsPerSample !== 16 ||
+    (channels !== 1 && channels !== 2) ||
+    !sampleRate ||
+    dataOffset < 0 ||
+    !dataLength
+  ) {
+    throw new Error("O WAV do Gemini não está em PCM de 16 bits compatível.");
+  }
+
+  const bytesPerFrame = channels * 2;
+  const frameCount = Math.floor(dataLength / bytesPerFrame);
+  const samples = new Float32Array(frameCount);
+  for (let frame = 0; frame < frameCount; frame += 1) {
+    const frameOffset = dataOffset + frame * bytesPerFrame;
+    const left = wav.readInt16LE(frameOffset) / 32_768;
+    const right =
+      channels === 2 ? wav.readInt16LE(frameOffset + 2) / 32_768 : left;
+    samples[frame] = (left + right) / 2;
+  }
+
+  return { sampleRate, samples };
+}
+
+async function wavToMp3(wav: Buffer): Promise<ArrayBuffer> {
+  const { sampleRate, samples } = parsePcmWav(wav);
+  const { default: createMp3Encoder } = await import("@audio/encode-mp3");
+  const encoder = await createMp3Encoder({
+    sampleRate,
+    channels: 1,
+    bitrate: 64,
+  });
+
+  try {
+    const first = encoder.encode([samples]);
+    const tail = encoder.flush();
+    const totalLength = first.length + tail.length;
+    const mp3 = new Uint8Array(totalLength);
+    mp3.set(first);
+    mp3.set(tail, first.length);
+
+    const header = encoder.head?.();
+    if (header?.length && header.length <= mp3.length) {
+      mp3.set(header, 0);
+    }
+
+    return mp3.buffer;
+  } finally {
+    encoder.free();
+  }
+}
+
+async function synthesizeSpeech(
+  text: string,
+  abortSignal: AbortSignal,
+): Promise<ArrayBuffer> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error(
+      "A síntese de voz não está configurada. Defina GEMINI_API_KEY.",
+    );
+  }
+
+  const voice = await femalePtBrVoice(apiKey, abortSignal);
+  const response = await fetch(
+    `${GEMINI_API_BASE_URL}/interactions`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify({
+        model: GEMINI_TTS_MODEL,
+        input: [
+          {
+            type: "user_input",
+            content: [
+              {
+                type: "text",
+                text,
+                annotations: [
+                  {
+                    type: "speech_metadata",
+                    style: "warm, friendly, and conversational",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        response_format: {
+          type: "audio",
+          mime_type: "audio/wav",
+          sample_rate: 24_000,
+        },
+        generation_config: {
+          speech_config: [{ voice }],
+        },
+      }),
+      signal: AbortSignal.any([
+        abortSignal,
+        AbortSignal.timeout(SYNTHESIS_TIMEOUT_MS),
+      ]),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `A síntese de voz falhou (HTTP ${response.status}). Confira a chave e os limites gratuitos do Gemini.`,
+    );
+  }
+
+  const wavBase64 = extractWavBase64(await response.json());
+  return wavToMp3(Buffer.from(wavBase64, "base64"));
 }
 
 export default defineChannel({
@@ -150,7 +419,7 @@ export default defineChannel({
         return jsonError(400, "invalid_request", "Corpo JSON inválido.");
       }
 
-      const { conversationId, message, idempotencyKey } = body;
+      const { conversationId, message, idempotencyKey, voice } = body;
       if (
         typeof conversationId !== "string" ||
         !CONVERSATION_ID_PATTERN.test(conversationId)
@@ -182,6 +451,14 @@ export default defineChannel({
           400,
           "invalid_request",
           "idempotencyKey deve ter de 1 a 256 caracteres.",
+        );
+      }
+
+      if (voice !== undefined && typeof voice !== "boolean") {
+        return jsonError(
+          400,
+          "invalid_request",
+          "voice deve ser boolean quando informado.",
         );
       }
 
@@ -227,14 +504,43 @@ export default defineChannel({
           );
         }
 
+        const replyText = result.reply ?? "";
+        let audio: { mimeType: string; dataBase64: string } | undefined;
+        let audioError: string | undefined;
+        const awaitingInput = (result.interactions?.length ?? 0) > 0;
+        if (voice && replyText.trim() && !awaitingInput) {
+          try {
+            const spoken = speechText(replyText).slice(0, MAX_SPEECH_CHARS);
+            if (spoken) {
+              const mp3 = await synthesizeSpeech(
+                spoken,
+                AbortSignal.timeout(SYNTHESIS_TIMEOUT_MS),
+              );
+              audio = {
+                mimeType: "audio/mpeg",
+                dataBase64: Buffer.from(mp3).toString("base64"),
+              };
+            }
+          } catch (error) {
+            console.error(
+              "[android] síntese de voz falhou:",
+              error instanceof Error ? error.message : error,
+            );
+            audioError = "voice_synthesis_failed";
+          }
+        }
+
         return Response.json({
           ok: true,
           conversationId,
           sessionId: result.sessionId,
           deliveryId: result.deliveryId,
           outcome: result.outcome,
-          reply: result.reply ?? "",
+          reply: replyText,
           interactions: result.interactions,
+          ...(voice ? { voice: true } : {}),
+          ...(audio ? { audio } : {}),
+          ...(audioError ? { audioError } : {}),
         });
       } catch (error) {
         if (isTimeout(error)) {

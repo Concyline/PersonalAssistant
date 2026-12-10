@@ -1,77 +1,49 @@
-# eve Agent App
+# PersonalAssistant (workspace)
 
-Este projeto usa o framework eve: um agente é um diretório de arquivos em `agent/`, que o eve compila e executa.
+Este diretório é o **workspace** que reúne dois subprojetos: o agente
+ZaIA (`ZaIA/`, TypeScript/eve, git próprio) e o app Android
+(`PersonalAssistantApp/`, Java/MVVM). A raiz **não** é um repositório
+git. Antes de implementar qualquer coisa, leia o bundle OKF da área
+certa — não carregue os três bundles inteiros.
 
-Para uma mudança apenas de conteúdo na identidade, propósito, tom ou diretrizes de resposta do agente raiz, edite as instruções autorais existentes. Projetos novos usam `agent/instructions.md`; um projeto pode usar `agent/instructions.ts` ou arquivos em `agent/instructions/`. Você não precisa ler a documentação do framework para uma mudança apenas de conteúdo nas instruções. Um projeto novo já tem o modelo escolhido em `agent/agent.ts`; preserve esse arquivo a menos que a pessoa peça para trocar o modelo.
+## Comece aqui
 
-## Leia a documentação antes de escrever código
+1. [`docs/AGENTS.md`](docs/AGENTS.md) — bundle **OKF v0.3** da raiz
+   (workspace como um todo). Leia esse índice primeiro e abra apenas o
+   conceito necessário.
+2. Conceito certo, bundle certo:
+   - Cérebro/servidor, domínio, Telegram/Alexa/Android (canal),
+     deploy e migrações → [`ZaIA/knowledge/index.md`](ZaIA/knowledge/index.md)
+     (OKF v0.2) e, para código, os guias locais `ZaIA/agent/AGENTS.md`,
+     `ZaIA/lib/AGENTS.md` e `ZaIA/db/AGENTS.md`.
+   - App Android (tela, MVVM, build) →
+     [`PersonalAssistantApp/docs/AGENTS.md`](PersonalAssistantApp/docs/AGENTS.md)
+     (OKF v0.3) e [`PersonalAssistantApp/AGENTS.md`](PersonalAssistantApp/AGENTS.md).
+3. Pendências que bloqueiam decisões: [questões abertas](docs/reference/open-questions.md).
+   Não as resolva por suposição.
 
-```sh
-ls node_modules/eve/docs
-```
+## Convenções (resumo; a fonte é o bundle de cada área)
 
-Comece por `docs/README.md`: ele mapeia cada tarefa para a página que a cobre. Leia essa página antes de criar tools, connections, channels, skills, subagents, schedules ou deployment. Em um workspace ou instalação local do pacote, resolva primeiro o local do pacote `eve` instalado. Se a documentação do pacote não existir, use https://eve.dev/docs.
+- Todo conceito OKF é um `.md` com frontmatter YAML e `type`
+  obrigatório. Na raiz e no PersonalAssistantApp, `AGENTS.md` de cada
+  diretório é o índice do bundle; na ZaIA v0.2, `index.md` é o nome
+  reservado. Ver [`docs/architecture/okf-knowledge.md`](docs/architecture/okf-knowledge.md).
+- Não duplique fatos entre bundles: altere o conceito dono e linke os
+  demais. Ao mudar comportamento ou decisão, atualize o conceito
+  correspondente e registre no `log.md` daquele bundle na mesma entrega.
+- Segredos nunca entram em arquivo versionado: apenas nomes de
+  variáveis de ambiente (ex.: `ANDROID_API_KEY`, `OPENCODE_GO_API_KEY`).
+- `status: draft` = não revisado; `verified` só entra após revisão
+  humana real. Não declare como verificado o que não foi testado
+  (captura de voz no tablet real segue pendente).
+- Commits: Conventional Commits com emoji antes do tipo; commit/push/
+  merge somente quando Áureo ordenar explicitamente. Preserve mudanças
+  não commitadas existentes (confira `git status` dentro de `ZaIA/`).
+- Artefatos gerados (`.gradle/`, `build/`, `node_modules/`, `.output/`,
+  `.eve/.workflow-data/`) não se documentam nem se versionam.
 
-Use um ciclo de autoria limitado:
+## Comunicação
 
-1. Leia a página relevante e inspecione apenas os arquivos que você vai modificar ou precisa imitar.
-2. Pare a descoberta quando o local do arquivo, os imports e a forma da definição estiverem claros. Implemente o comportamento pedido.
-
-Siga links ou inspecione tipos públicos apenas quando a página roteada deixar a tarefa sem resposta. Não faça glob recursivo em `node_modules`, não enumere a árvore inteira de docs e não leia arquivos de scaffold não relacionados quando o caminho direto é conhecido. Links de gerenciadores de pacote podem esconder arquivos de ferramentas de glob recursivo, embora leituras diretas funcionem.
-
-Mantenha o bundle pequeno: importe clientes de SDK dentro das funções que os usam e mantenha uma versão de cada dependência. Veja `docs/guides/deployment/index.md#keep-the-bundle-small`.
-
-## Prefira uma integração existente
-
-Quando a tarefa nomear um produto ou serviço externo, procure no registry antes de implementar a integração. Para uma capacidade genérica, crie uma tool.
-
-```sh
-eve registry search <query> --json
-eve registry view <item>
-```
-
-Prefira itens cujo `implementation` seja `native`; use adaptadores do Chat SDK quando nenhum canal nativo servir. `registry view` linka a documentação do item.
-
-Instale sem conduzir prompts interativos:
-
-```sh
-eve add <item> --non-interactive
-```
-
-Código de saída 0 significa que o setup terminou; 1 falhou; 2 precisa de uma resposta ou pré-requisito. No exit 2, rode o `next.command` do último evento NDJSON. Para uma pergunta não secreta, substitua o placeholder de resposta `<JSON value>` pela resposta que você coletou; valores string precisam de aspas JSON. Nunca passe um segredo em `--answer`. Veja `docs/install-integrations.mdx` para pré-requisitos de setup.
-
-## Use o eve para operações na Vercel
-
-Use o eve para vincular e publicar projetos na Vercel. Comandos, variáveis e critérios de aceite estão em [Deploy](knowledge/operations/deploy.md).
-
-Um setup pode reportar `eve link` como pré-requisito; rode-o e tente a continuação. Quando um evento de setup concluído tiver `deploymentRequired: true`, rode o comando `next` que ele reporta.
-
-## Validação
-
-Siga o checklist do guia local da área alterada. Para mudanças que atravessam áreas, rode `npm run typecheck` e os testes dos guias afetados.
-
-## Mapa de conhecimento (OKF)
-
-O conhecimento durável deste projeto vive em `knowledge/`, um bundle OKF v0.2. Leia `knowledge/index.md` primeiro e abra apenas os conceitos necessários — não carregue o bundle inteiro.
-
-| Onde | Tipo | Use quando |
-| --- | --- | --- |
-| [`knowledge/index.md`](knowledge/index.md) | índice do bundle | precisar de contexto de produto, arquitetura, domínio, decisões ou operações |
-| [`agent/AGENTS.md`](agent/AGENTS.md) | guia local | criar ou alterar instructions, tools, channels ou schedules |
-| [`lib/AGENTS.md`](lib/AGENTS.md) | guia local | alterar regras de domínio, banco, tempo ou notificações |
-| [`db/AGENTS.md`](db/AGENTS.md) | guia local | criar migração ou mexer no schema |
-| [`knowledge/operations/commits.md`](knowledge/operations/commits.md) | padrão | escrever mensagem de commit |
-
-Os documentos em `knowledge/references/` são fontes históricas. A fonte de verdade atual é o bundle; se algum deles divergir do código, o código e os conceitos de domínio vencem.
-
-## Convenções do bundle OKF
-
-- Todo conceito em `knowledge/` é um arquivo `.md` com frontmatter YAML e o campo `type`.
-- `index.md` e `log.md` são nomes reservados; não crie conceitos com esses nomes.
-- Links entre conceitos são absolutos em relação à raiz do bundle: `/domain/tasks.md`.
-- Links para código usam caminho relativo: `../../lib/tasks.ts`.
-- Use `status: draft` para o que ainda não existe no código, `stable` para o que existe e `deprecated` para o obsoleto.
-- `generated` registra quem escreveu e quando; `verified` só entra depois de revisão humana.
-- Ao mudar comportamento, atualize o conceito correspondente e registre em `knowledge/log.md` no mesmo commit.
-- Não duplique fatos dos documentos históricos em `knowledge/references/`; mova o fato para o bundle e deixe um link.
-- Segredos nunca entram no bundle: apenas nomes de variáveis de ambiente.
+- Trate o usuário por **Áureo** e responda em português (pt-BR).
+- Seja direto: diga o que fez, onde e por quê. Declare incerteza quando
+  existir; não invente fatos, caminhos ou APIs.

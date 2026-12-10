@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PersonalAssistant" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/bg_avatar</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>
