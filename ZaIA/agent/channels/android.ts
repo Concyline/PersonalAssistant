@@ -151,6 +151,10 @@ function speechText(text: string): string {
     .replace(/^\s{0,3}#{1,6}\s*/gm, "")
     .replace(/^\s*(?:[-*+]\s+|\d+[.)]\s+)/gm, "")
     .replace(/[>*_~]/g, " ")
+    // Emoji sai da fala (a legenda continua com o desenho; o TTS lia o nome deles).
+    .replace(/\p{Extended_Pictographic}/gu, "")
+    .replace(/[\uFE0F\u200D\u20E3]/g, "")
+    .replace(/[\u{1F1E6}-\u{1F1FF}]/gu, "")
     .replace(/\s+/g, " ")
     .trim();
 }

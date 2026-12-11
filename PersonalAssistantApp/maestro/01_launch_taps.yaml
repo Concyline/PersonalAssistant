@@ -1,0 +1,21 @@
+appId: com.personalassistant.app
+---
+- launchApp
+- assertVisible: "Toque no rosto ou segure para falar"
+- takeScreenshot: "01-neutro"
+# Toque 1: rea????o sorteada (olho/boca, sem repetir a anterior)
+- tapOn:
+    point: "50%, 50%"
+- takeScreenshot: "02-toque1"
+# Toque 2: outra rea????o, diferente da anterior
+- tapOn:
+    point: "50%, 50%"
+- takeScreenshot: "03-toque2"
+# Toque 3: outra rea????o
+- tapOn:
+    point: "50%, 50%"
+- takeScreenshot: "04-toque3"
+- extendedWaitUntil:
+    visible: "Toque no rosto ou segure para falar"
+    timeout: 15000
+- assertVisible: "Toque no rosto ou segure para falar"

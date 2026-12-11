@@ -68,7 +68,11 @@ Inclua a chave no build (ela é o valor da env `ANDROID_API_KEY` do servidor):
 ```powershell
 .\gradlew.bat assembleDebug -PandroidApiKey=SUA_CHAVE
 # ou defina a variável de ambiente ANDROID_API_KEY
+# ou preencha ZaIA/.env.local (raiz do workspace, ignorado pelo git):
+#   ANDROID_API_KEY=SUA_CHAVE
 ```
+
+Sem nenhuma dessas fontes o build **falha** na configuração (não gera APK com chave vazia).
 
 Sem a chave, o servidor responde 401 e o rosto mostra
 “Chave do app recusada (401)…”. A comunicação de dentro do app foi verificada

@@ -23,7 +23,25 @@ import com.personalassistant.app.model.Expression;
 public final class AvatarView extends View {
 
     private Expression expression = Expression.NEUTRO;
-    private boolean blinking;
+    // Piscada por tempo (não binária): de {@code blinkStartMs} deriva-se o
+    // fator de abertura do olho em cada frame (1 aberto -> 0 fechado).
+    private static final long BLINK_CLOSE_MS = 90;
+    private static final long BLINK_HOLD_MS = 60;
+    private static final long BLINK_OPEN_MS = 160;
+    private static final long BLINK_TOTAL_MS =
+            BLINK_CLOSE_MS + BLINK_HOLD_MS + BLINK_OPEN_MS;
+    private long blinkStartMs;
+    // Valores exibidos das expressões: deslizam (lerp) para os alvos do
+    // switch, sem saltos quando a expressão muda.
+    private float dispLeftScale = 1f;
+    private float dispRightScale = 1f;
+    private float dispLeftTilt;
+    private float dispRightTilt;
+    private float dispLeftYOffset;
+    private float dispRightYOffset;
+    private float dispEyeHFactor = 1.30f;
+    /** Início do "pop" suave (escala do conjunto) na troca de expressão. */
+    private long expressionChangeMs;
     private boolean mouthOpenPhase;
     /** Micro gesto de boca (meio-sorriso assimétrico) em andamento. */
     private boolean mouthSmirk;
@@ -32,7 +50,17 @@ public final class AvatarView extends View {
     private float gazeY;
     private float gazeTargetX;
     private float gazeTargetY;
-    private long heartBurstStartMs;
+    private long sparkleBurstStartMs;
+    // Reação sorteada a cada toque/carinho (nunca repete a anterior na sequência).
+    private static final int TAP_SPARKLE = 0;
+    private static final int TAP_HAPPY = 1;
+    private static final int TAP_WINK = 2;
+    private static final int TAP_SURPRISED = 3;
+    private static final int TAP_SLEEPY = 4;
+    private static final int TAP_CURIOUS = 5;
+    private int tapVariant = TAP_SPARKLE;
+    private int lastTapVariant = -1;
+    private boolean winkLeft;
     private final Random random = new Random();
 
     private final Paint eyePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -43,14 +71,14 @@ public final class AvatarView extends View {
     private final Runnable blinkRunnable = new Runnable() {
         @Override
         public void run() {
-            blinking = true;
+            // Só registra o início: a abertura em cada frame vem do tempo
+            // decorrido (fechar/segurar/abrir), sem liga-desliga binário.
+            blinkStartMs = System.currentTimeMillis();
             invalidate();
-            // Duração da fechada variável: piscar humano, não metronômico.
-            int closedMs = 300 + random.nextInt(180);
             handler.postDelayed(new Runnable() {
                 @Override
                 public void run() {
-                    blinking = false;
+                    blinkStartMs = 0;
                     invalidate();
                     // De vez em quando, piscada dupla rápida.
                     if (random.nextInt(100) < 18) {
@@ -60,7 +88,7 @@ public final class AvatarView extends View {
                         scheduleBlink();
                     }
                 }
-            }, closedMs);
+            }, BLINK_TOTAL_MS);
         }
     };
     private final Runnable mouthGestureRunnable = new Runnable() {
@@ -93,12 +121,17 @@ public final class AvatarView extends View {
             handler.postDelayed(this, 140);
         }
     };
-    /** Redesenho contínuo barato (~11fps): respiração, olhar e explosão de corações. */
+    /**
+     * Redesenho contínuo barato (~20fps): respiração, olhar, piscada por
+     * fases e pop. 50ms (não 90ms) porque a fase de fechar dura ~90ms:
+     * com 90ms ela cabia num só frame e a piscada voltava a ser binária.
+     * Continua barato no SM-T280: são poucos arcos/ovais por frame.
+     */
     private final Runnable frameRunnable = new Runnable() {
         @Override
         public void run() {
             invalidate();
-            handler.postDelayed(this, 90);
+            handler.postDelayed(this, 50);
         }
     };
     private final Runnable glanceRunnable = new Runnable() {
@@ -146,10 +179,24 @@ public final class AvatarView extends View {
         if (newExpression == null) {
             return;
         }
+        boolean changed = newExpression != expression;
         expression = newExpression;
         mouthSmirk = false;
+        // Pop na troca de expressão; no toque (APAIXONADO) também, mesmo
+        // que a expressão anterior já fosse APAIXONADO (nova reação).
+        if (changed || expression == Expression.APAIXONADO) {
+            expressionChangeMs = System.currentTimeMillis();
+        }
         if (expression == Expression.APAIXONADO) {
-            heartBurstStartMs = System.currentTimeMillis();
+            sparkleBurstStartMs = System.currentTimeMillis();
+            // Cada toque sorteia uma reação nova (sem repetir a anterior).
+            int variant;
+            do {
+                variant = random.nextInt(6);
+            } while (variant == lastTapVariant);
+            tapVariant = variant;
+            lastTapVariant = variant;
+            winkLeft = random.nextBoolean();
         }
         handler.removeCallbacks(speakingRunnable);
         if (expression == Expression.FALANDO) {
@@ -187,12 +234,12 @@ public final class AvatarView extends View {
         float cx = w / 2f;
         float cy = h / 2f;
         float unit = Math.min(w, h);
+        long now = System.currentTimeMillis();
         float eyeW = unit * 0.150f;
-        float eyeH = eyeW * 1.30f;
         float eyeGap = unit * 0.150f; // distância do centro a cada olho
         float eyeY = cy - unit * 0.045f;
         // Respiração sutil: o rosto inteiro sobe/desce de leve.
-        float bob = (float) Math.sin(System.currentTimeMillis() / 1600.0) * unit * 0.005f;
+        float bob = (float) Math.sin(now / 1600.0) * unit * 0.005f;
         eyeY += bob;
         gazeX += (gazeTargetX - gazeX) * 0.18f;
         gazeY += (gazeTargetY - gazeY) * 0.18f;
@@ -202,141 +249,254 @@ public final class AvatarView extends View {
         eyePaint.setShadowLayer(dp(14), 0, 0, color);
         float densityJitter = 0f;
         if (expression == Expression.FRIO) {
-            densityJitter = (float) Math.sin(System.currentTimeMillis() / 90.0) * dp(2);
+            densityJitter = (float) Math.sin(now / 90.0) * dp(2);
         }
-
-        boolean eyesClosed = blinking
-                || expression == Expression.PISCANDO
-                || expression == Expression.DORMINDO
-                || expression == Expression.SONOLENTO;
 
         float leftX = cx - eyeGap + densityJitter + gazeX;
         float rightX = cx + eyeGap + densityJitter + gazeX;
-        float leftY = eyeY;
-        float rightY = eyeY;
-        float leftScale = 1f;
-        float rightScale = 1f;
-        float leftTilt = 0f;
-        float rightTilt = 0f;
+
+        // Alvos da expressão atual; os valores exibidos (disp*) deslizam
+        // até eles a cada frame, então trocar de expressão não dá salto.
+        float targetLeftScale = 1f;
+        float targetRightScale = 1f;
+        float targetLeftTilt = 0f;
+        float targetRightTilt = 0f;
+        float targetLeftYOffset = 0f;
+        float targetRightYOffset = 0f;
+        float targetEyeHFactor = 1.30f;
 
         switch (expression) {
             case BRAVO:
-                leftTilt = 20f;
-                rightTilt = -20f;
+                targetLeftTilt = 20f;
+                targetRightTilt = -20f;
                 break;
             case TRISTE:
-                leftTilt = -14f;
-                rightTilt = 14f;
+                targetLeftTilt = -14f;
+                targetRightTilt = 14f;
                 break;
             case CURIOSO:
-                rightScale = 1.25f;
-                leftTilt = -8f;
-                rightTilt = 10f;
+                targetRightScale = 1.25f;
+                targetLeftTilt = -8f;
+                targetRightTilt = 10f;
                 break;
             case CONFUSO:
-                leftY -= unit * 0.035f;
-                rightY += unit * 0.025f;
+                targetLeftYOffset = -unit * 0.035f;
+                targetRightYOffset = unit * 0.025f;
                 break;
             case PENSANDO:
-                leftY -= eyeH * 0.16f;
-                rightY -= eyeH * 0.16f;
+                targetLeftYOffset = -eyeW * 1.30f * 0.16f;
+                targetRightYOffset = -eyeW * 1.30f * 0.16f;
                 gazeTargetX = -unit * 0.012f;
                 gazeTargetY = -unit * 0.016f;
                 break;
             case SURPRESO:
-                eyeH = eyeW * 1.55f;
+                targetEyeHFactor = 1.55f;
+                break;
+            case APAIXONADO:
+                if (tapVariant == TAP_SURPRISED) {
+                    targetEyeHFactor = 1.55f;
+                } else if (tapVariant == TAP_CURIOUS) {
+                    targetRightScale = 1.25f;
+                    targetLeftTilt = -8f;
+                    targetRightTilt = 10f;
+                }
                 break;
             default:
                 break;
         }
 
-        // APAIXONADO: só os corações, sem os olhos arredondados por baixo.
-        if (expression != Expression.APAIXONADO) {
-            drawEye(canvas, leftX, leftY, eyeW * leftScale, eyeH * leftScale,
-                    leftTilt, eyesClosed);
-            drawEye(canvas, rightX, rightY, eyeW * rightScale, eyeH * rightScale,
-                    rightTilt, eyesClosed);
+        dispLeftScale += (targetLeftScale - dispLeftScale) * 0.25f;
+        dispRightScale += (targetRightScale - dispRightScale) * 0.25f;
+        dispLeftTilt += (targetLeftTilt - dispLeftTilt) * 0.25f;
+        dispRightTilt += (targetRightTilt - dispRightTilt) * 0.25f;
+        dispLeftYOffset += (targetLeftYOffset - dispLeftYOffset) * 0.25f;
+        dispRightYOffset += (targetRightYOffset - dispRightYOffset) * 0.25f;
+        dispEyeHFactor += (targetEyeHFactor - dispEyeHFactor) * 0.25f;
+        float eyeH = eyeW * dispEyeHFactor;
+        float leftY = eyeY + dispLeftYOffset;
+        float rightY = eyeY + dispRightYOffset;
+
+        // Abertura por olho (1 aberto -> 0 fechado): a piscada espontânea
+        // vem do tempo; estas expressões/reação de toque forçam 0.
+        boolean forcedClosed = expression == Expression.PISCANDO
+                || expression == Expression.DORMINDO
+                || expression == Expression.SONOLENTO;
+        float blinkOpen = forcedClosed ? 0f : blinkOpenness(now);
+        float leftOpen = blinkOpen;
+        float rightOpen = blinkOpen;
+        if (expression == Expression.APAIXONADO && tapVariant == TAP_SLEEPY) {
+            leftOpen = 0f;
+            rightOpen = 0f;
+        } else if (expression == Expression.APAIXONADO && tapVariant == TAP_WINK) {
+            if (winkLeft) {
+                leftOpen = 0f;
+            } else {
+                rightOpen = 0f;
+            }
         }
 
-        if (expression == Expression.APAIXONADO) {
-            drawHeart(canvas, leftX, leftY, eyeW * 1.15f);
-            drawHeart(canvas, rightX, rightY, eyeW * 1.15f);
+        // Pop suave na troca de expressão: o conjunto olho+boca (e os
+        // brilhinhos) escala de ~0.94 a 1.0 em ~260ms, com leve overshoot.
+        float pop = popScale(now);
+        canvas.save();
+        canvas.translate(cx, cy + bob);
+        canvas.scale(pop, pop);
+        canvas.translate(-cx, -(cy + bob));
+
+        drawEye(canvas, leftX, leftY, eyeW * dispLeftScale, eyeH * dispLeftScale,
+                dispLeftTilt, leftOpen);
+        drawEye(canvas, rightX, rightY, eyeW * dispRightScale, eyeH * dispRightScale,
+                dispRightTilt, rightOpen);
+
+        // Reação brilhinho do toque, conforme o sorteio.
+        if (expression == Expression.APAIXONADO && tapVariant == TAP_SPARKLE) {
+            drawEyeGlints(canvas, leftX, leftY, rightX, rightY, eyeW, eyeH);
         }
+
+        eyePaint.setShadowLayer(0, 0, 0, 0);
+        drawMouth(canvas, cx, cy + bob + unit * 0.150f, eyeW, unit, color);
+        if (expression == Expression.APAIXONADO && tapVariant == TAP_SPARKLE) {
+            drawSparkleBurst(canvas, cx, cy + bob, eyeW, eyeH, unit);
+        }
+        canvas.restore();
+
         if (expression == Expression.CONFUSO) {
             drawQuestion(canvas, rightX + eyeW * 0.6f, rightY - eyeH * 0.95f, unit);
         }
         if (expression == Expression.CALOR) {
             drawSweatDrop(canvas, rightX + eyeW * 0.95f, rightY - eyeH * 0.35f, eyeW * 0.5f);
         }
-        if (expression == Expression.OUVINDO) {
-            drawSoundArcs(canvas, cx, eyeY, eyeGap, eyeW, color);
-        }
         if (expression == Expression.DORMINDO) {
             drawZ(canvas, cx + eyeGap + eyeW, eyeY - eyeH * 0.8f, unit);
         }
-
-        eyePaint.setShadowLayer(0, 0, 0, 0);
-        drawMouth(canvas, cx, cy + bob + unit * 0.150f, eyeW, unit, color);
-        if (expression == Expression.OUVINDO) {
-            drawListeningRing(canvas, cx, cy + bob, unit);
-        }
-        if (expression == Expression.APAIXONADO) {
-            drawHeartBurst(canvas, cx, cy + bob, eyeW, eyeH, unit);
-        }
     }
 
-    private void drawListeningRing(Canvas canvas, float cx, float cy, float unit) {
-        float pulse = (float) Math.sin(System.currentTimeMillis() / 280.0);
+    /** Fator de abertura da piscada espontânea a partir do tempo decorrido. */
+    private float blinkOpenness(long now) {
+        if (blinkStartMs == 0) {
+            return 1f;
+        }
+        long elapsed = now - blinkStartMs;
+        if (elapsed < 0 || elapsed >= BLINK_TOTAL_MS) {
+            return 1f;
+        }
+        if (elapsed < BLINK_CLOSE_MS) {
+            float t = elapsed / (float) BLINK_CLOSE_MS;
+            return 1f - smoothstep(t);
+        }
+        if (elapsed < BLINK_CLOSE_MS + BLINK_HOLD_MS) {
+            return 0f;
+        }
+        float t = (elapsed - BLINK_CLOSE_MS - BLINK_HOLD_MS) / (float) BLINK_OPEN_MS;
+        return smoothstep(t);
+    }
+
+    private static float smoothstep(float t) {
+        if (t <= 0f) {
+            return 0f;
+        }
+        if (t >= 1f) {
+            return 1f;
+        }
+        return t * t * (3f - 2f * t);
+    }
+
+    /** Escala do pop: ~0.94 -> 1.0 (ease-out-back, leve overshoot) em 260ms. */
+    private float popScale(long now) {
+        if (expressionChangeMs == 0) {
+            return 1f;
+        }
+        long elapsed = now - expressionChangeMs;
+        if (elapsed < 0 || elapsed >= 260) {
+            return 1f;
+        }
+        float t = elapsed / 260f;
+        float c1 = 1.2f;
+        float c3 = c1 + 1f;
+        float u = t - 1f;
+        float eased = 1f + c3 * u * u * u + c1 * u * u;
+        return 0.94f + 0.06f * eased;
+    }
+
+    // Brilhinhos (faíscas de 4 pontas) piscando junto aos olhos no carinho.
+    private void drawEyeGlints(Canvas canvas, float leftX, float leftY,
+                               float rightX, float rightY, float eyeW, float eyeH) {
+        long now = System.currentTimeMillis();
         Paint paint = new Paint(decorPaint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(3));
         paint.setColor(0xFFFFF8E7);
-        paint.setAlpha((int) (90 + 70 * (pulse * 0.5f + 0.5f)));
-        canvas.drawCircle(cx, cy, unit * 0.34f + pulse * unit * 0.008f, paint);
+        paint.setShadowLayer(dp(8), 0, 0, 0xFFFFF8E7);
+        float pulseL = 0.72f + 0.28f * (float) Math.sin(now / 260.0);
+        float pulseR = 0.72f + 0.28f * (float) Math.sin(now / 260.0 + 1.9);
+        drawSparkle(canvas, leftX + eyeW * 0.55f, leftY - eyeH * 0.62f,
+                eyeW * 0.30f * pulseL, paint);
+        drawSparkle(canvas, rightX - eyeW * 0.55f, rightY - eyeH * 0.62f,
+                eyeW * 0.34f * pulseR, paint);
     }
 
-    private void drawHeartBurst(Canvas canvas, float cx, float cy,
-                                float eyeW, float eyeH, float unit) {
-        long elapsed = System.currentTimeMillis() - heartBurstStartMs;
-        if (heartBurstStartMs == 0 || elapsed < 0 || elapsed > 1800) {
+    private void drawSparkleBurst(Canvas canvas, float cx, float cy,
+                                  float eyeW, float eyeH, float unit) {
+        long elapsed = System.currentTimeMillis() - sparkleBurstStartMs;
+        if (sparkleBurstStartMs == 0 || elapsed < 0 || elapsed > 1800) {
             return;
         }
         float t = elapsed / 1800f;
         Paint paint = new Paint(decorPaint);
-        paint.setColor(0xFFF2A0B5);
+        paint.setColor(0xFFFFF8E7);
+        paint.setShadowLayer(dp(6), 0, 0, 0xFFFFF8E7);
         paint.setAlpha((int) (230 * (1 - t)));
         float[][] spots = {{-0.11f, 0f}, {0.02f, -0.035f}, {0.14f, 0.01f}};
         for (int i = 0; i < spots.length; i++) {
-            float hx = cx + spots[i][0] * unit;
-            float hy = cy - eyeH * 1.15f + spots[i][1] * unit - t * unit * 0.10f;
-            float size = eyeW * (0.30f + 0.07f * i);
-            drawHeart(canvas, hx, hy, size, paint);
+            float sx = cx + spots[i][0] * unit;
+            float sy = cy - eyeH * 1.15f + spots[i][1] * unit - t * unit * 0.10f;
+            float size = eyeW * (0.20f + 0.05f * i);
+            drawSparkle(canvas, sx, sy, size, paint);
         }
     }
 
+    // Faisca de 4 pontas: estrela côncava clássica de brilho.
+    private void drawSparkle(Canvas canvas, float cx, float cy, float size, Paint paint) {
+        Path sparkle = new Path();
+        sparkle.moveTo(cx, cy - size);
+        sparkle.quadTo(cx, cy, cx + size, cy);
+        sparkle.quadTo(cx, cy, cx, cy + size);
+        sparkle.quadTo(cx, cy, cx - size, cy);
+        sparkle.quadTo(cx, cy, cx, cy - size);
+        sparkle.close();
+        canvas.drawPath(sparkle, paint);
+    }
+
+    /**
+     * Desenha um olho com fator de abertura: abaixo de ~0.3 vira a linha
+     * fechada; acima, a altura morfa pelo fator (piscada parcial suave).
+     */
     private void drawEye(Canvas canvas, float centerX, float centerY,
-                         float eyeW, float eyeH, float tiltDegrees, boolean closed) {
+                         float eyeW, float eyeH, float tiltDegrees, float openness) {
         canvas.save();
         canvas.translate(centerX, centerY);
         if (tiltDegrees != 0f) {
             canvas.rotate(tiltDegrees);
         }
-        if (closed) {
+        if (openness < 0.3f) {
             float lineH = Math.max(dp(3), eyeW * 0.16f);
             RectF rect = new RectF(-eyeW / 2f, -lineH / 2f, eyeW / 2f, lineH / 2f);
             canvas.drawRoundRect(rect, lineH / 2f, lineH / 2f, eyePaint);
-        } else if (expression == Expression.FELIZ) {
-            // Olhos felizes: arco virado para cima (∩), em traço grosso.
+        } else if (expression == Expression.FELIZ
+                || (expression == Expression.APAIXONADO && tapVariant == TAP_HAPPY)) {
+            // Olhos felizes: arco virado para cima (∩), em traço grosso;
+            // a altura do arco morfa com a abertura (piscada parcial).
             Paint stroke = new Paint(eyePaint);
             stroke.setStyle(Paint.Style.STROKE);
             stroke.setStrokeWidth(dp(7));
             stroke.setStrokeCap(Paint.Cap.ROUND);
             float r = eyeW * 0.52f;
-            RectF rect = new RectF(-r, -r, r, r);
+            float ry = r * Math.max(openness, 0.3f);
+            RectF rect = new RectF(-r, -ry, r, ry);
             canvas.drawArc(rect, 180, 180, false, stroke);
         } else {
-            RectF rect = new RectF(-eyeW / 2f, -eyeH / 2f, eyeW / 2f, eyeH / 2f);
-            canvas.drawRoundRect(rect, eyeW * 0.34f, eyeW * 0.34f, eyePaint);
+            float morphedH = eyeH * openness;
+            float corner = Math.min(eyeW * 0.34f, morphedH / 2f);
+            RectF rect = new RectF(-eyeW / 2f, -morphedH / 2f, eyeW / 2f, morphedH / 2f);
+            canvas.drawRoundRect(rect, corner, corner, eyePaint);
         }
         canvas.restore();
     }
@@ -354,7 +514,6 @@ public final class AvatarView extends View {
 
         switch (expression) {
             case FELIZ:
-            case APAIXONADO:
             case OUVINDO:
                 // Sorriso aberto (meio-óvalo preenchido).
                 Paint fill = new Paint(mouthPaint);
@@ -363,6 +522,37 @@ public final class AvatarView extends View {
                 RectF grin = new RectF(cx - mouthW / 2f, mouthY - mouthW * 0.28f,
                         cx + mouthW / 2f, mouthY + mouthW * 0.28f);
                 canvas.drawArc(grin, 0, 180, true, fill);
+                break;
+            case APAIXONADO:
+                // Reações do toque só com olho e boca: sorriso, piscadinha,
+                // "O" de surpreso, linhazinha sonolenta ou de lado curioso.
+                if (tapVariant == TAP_WINK) {
+                    RectF smirkRect = new RectF(cx - mouthW * 0.20f, mouthY - mouthW * 0.16f,
+                            cx + mouthW * 0.46f, mouthY + mouthW * 0.20f);
+                    canvas.drawArc(smirkRect, 20, 120, false, stroke);
+                } else if (tapVariant == TAP_SURPRISED) {
+                    Paint oval = new Paint(mouthPaint);
+                    oval.setStyle(Paint.Style.FILL);
+                    oval.setShadowLayer(0, 0, 0, 0);
+                    float mw = mouthW * 0.42f;
+                    float mh = mouthW * 0.55f * 0.75f;
+                    RectF o = new RectF(cx - mw / 2f, mouthY - mh / 2f,
+                            cx + mw / 2f, mouthY + mh / 2f);
+                    canvas.drawOval(o, oval);
+                } else if (tapVariant == TAP_SLEEPY) {
+                    canvas.drawLine(cx - mouthW * 0.22f, mouthY,
+                            cx + mouthW * 0.22f, mouthY, stroke);
+                } else if (tapVariant == TAP_CURIOUS) {
+                    canvas.drawLine(cx + mouthW * 0.05f, mouthY,
+                            cx + mouthW * 0.42f, mouthY, stroke);
+                } else {
+                    Paint fillTap = new Paint(mouthPaint);
+                    fillTap.setStyle(Paint.Style.FILL);
+                    fillTap.setShadowLayer(0, 0, 0, 0);
+                    RectF grinTap = new RectF(cx - mouthW / 2f, mouthY - mouthW * 0.28f,
+                            cx + mouthW / 2f, mouthY + mouthW * 0.28f);
+                    canvas.drawArc(grinTap, 0, 180, true, fillTap);
+                }
                 break;
             case SURPRESO:
             case FALANDO:
@@ -425,23 +615,6 @@ public final class AvatarView extends View {
         stroke.setShadowLayer(0, 0, 0, 0);
     }
 
-    private void drawHeart(Canvas canvas, float centerX, float centerY, float size) {
-        drawHeart(canvas, centerX, centerY, size, eyePaint);
-    }
-
-    private void drawHeart(Canvas canvas, float centerX, float centerY, float size, Paint paint) {
-        float r = size * 0.30f;
-        float topY = centerY - size * 0.10f;
-        canvas.drawCircle(centerX - r * 0.85f, topY, r, paint);
-        canvas.drawCircle(centerX + r * 0.85f, topY, r, paint);
-        Path triangle = new Path();
-        triangle.moveTo(centerX - size * 0.52f, topY);
-        triangle.lineTo(centerX + size * 0.52f, topY);
-        triangle.lineTo(centerX, centerY + size * 0.62f);
-        triangle.close();
-        canvas.drawPath(triangle, paint);
-    }
-
     private void drawQuestion(Canvas canvas, float x, float y, float unit) {
         Paint paint = new Paint(decorPaint);
         paint.setColor(0xFFF27BB5);
@@ -464,22 +637,6 @@ public final class AvatarView extends View {
                 x - size * 0.55f, y - size * 0.15f, x, y - size);
         drop.close();
         canvas.drawPath(drop, paint);
-    }
-
-    private void drawSoundArcs(Canvas canvas, float cx, float eyeY,
-                               float eyeGap, float eyeW, int color) {
-        Paint paint = new Paint(decorPaint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(4));
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setColor(color);
-        float r = eyeW * 0.85f;
-        RectF left = new RectF(cx - eyeGap - r - eyeW * 0.5f, eyeY - r,
-                cx - eyeGap + r - eyeW * 0.5f, eyeY + r);
-        canvas.drawArc(left, 110, 140, false, paint);
-        RectF right = new RectF(cx + eyeGap - r + eyeW * 0.5f, eyeY - r,
-                cx + eyeGap + r + eyeW * 0.5f, eyeY + r);
-        canvas.drawArc(right, -70, 140, false, paint);
     }
 
     private void drawZ(Canvas canvas, float x, float y, float unit) {

@@ -19,14 +19,25 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Integração com o canal Android da ZaIA em produção (Vercel).
-        // A chave é o valor da ANDROID_API_KEY do servidor; em tempo de build:
-        // -PandroidApiKey=... (ou -PagentToken=..., legado) ou env ANDROID_API_KEY.
+        // A chave é o valor da ANDROID_API_KEY do servidor; fontes, em ordem:
+        // -PandroidApiKey=... (ou -PagentToken=..., legado), env ANDROID_API_KEY
+        // (ou AGENT_TOKEN) e, por último, ZaIA/.env.local na raiz do workspace
+        // (arquivo ignorado pelo git — copiar manualmente entre computadores).
+        // Sem chave o build falha aqui, em vez de gerar um APK que só dá 401.
         // Ver README.md ("Integração com o agente") antes de gerar o APK.
         val androidApiKey = providers.gradleProperty("androidApiKey").orNull
             ?: providers.gradleProperty("agentToken").orNull
             ?: System.getenv("ANDROID_API_KEY")
             ?: System.getenv("AGENT_TOKEN")
+            ?: rootProject.file("../ZaIA/.env.local").takeIf { it.exists() }?.readLines()
+                ?.firstOrNull { it.startsWith("ANDROID_API_KEY=") }
+                ?.substringAfter("=")?.trim()?.trim('"')?.trim('\'')
+                ?.takeIf { it.isNotBlank() }
             ?: ""
+        require(androidApiKey.isNotBlank()) {
+            "ANDROID_API_KEY vazia: defina -PandroidApiKey=..., a env ANDROID_API_KEY " +
+                "ou o arquivo ZaIA/.env.local (mesmo valor da Vercel) antes do build."
+        }
         buildConfigField("String", "AGENT_BASE_URL", "\"https://lumia-assistant.vercel.app\"")
         buildConfigField("String", "ANDROID_API_KEY", "\"$androidApiKey\"")
     }

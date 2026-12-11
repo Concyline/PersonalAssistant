@@ -99,7 +99,7 @@ public final class AssistantViewModel extends ViewModel {
         busy = true;
         armIdleTimer();
         cancelEmotionReturn();
-        set(Expression.PENSANDO, "Entendi: " + text.trim());
+        set(Expression.PENSANDO, text.trim());
 
         repository.sendMessage(text.trim(), new AssistantRepository.Callback() {
             @Override

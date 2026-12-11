@@ -1,7 +1,8 @@
 package com.personalassistant.app.model;
 
 /** Resposta falada da ZaIA: texto + MP3 em base64 sintetizado no servidor. */
-public final class VoiceAudio {
+public final class
+VoiceAudio {
 
     public final String text;
     public final String dataBase64;

@@ -1,0 +1,19 @@
+appId: com.personalassistant.app
+---
+- launchApp
+- assertVisible: "Toque no rosto ou segure para falar"
+# Clique longo: abre o reconhecedor de voz do Google (sem dialog nosso)
+- longPressOn:
+    point: "50%, 50%"
+- takeScreenshot: "05-longpress"
+# Emulador lento pode mostrar ANR do sistema sobre o reconhecedor; dispensa se houver.
+- runFlow:
+    when:
+      visible: "Wait"
+    commands:
+      - tapOn: "Wait"
+- extendedWaitUntil:
+    visible: "Didn't catch that. Try speaking again."
+    timeout: 20000
+- assertVisible: "(Google logo|Didn't catch that|Não consegui ouvir)"
+- back

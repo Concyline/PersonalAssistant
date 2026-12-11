@@ -11,55 +11,21 @@
         android:layout_height="match_parent"
         android:contentDescription="Rosto do assistente pessoal" />
 
-    <!-- TEMPORÁRIO (pedido do Áureo em 2026-12-10): campo de texto no topo,
-         no lugar da navbar, para testar sem falar neste ambiente.
-         Remover este bloco e o uso nas refatorações futuras. -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top"
-        android:background="#CC0B1E35"
-        android:orientation="horizontal"
-        android:padding="8dp"
-        android:paddingTop="28dp">
-
-        <EditText
-            android:id="@+id/queryInput"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@drawable/bg_query"
-            android:ellipsize="end"
-            android:hint="Digite aqui (temporário)…"
-            android:imeOptions="actionSend"
-            android:inputType="text"
-            android:maxLines="1"
-            android:padding="10dp"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#8FB4D8"
-            android:textSize="16sp" />
-
-        <Button
-            android:id="@+id/sendButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:text="Enviar"
-            android:textColor="#FFFFFF" />
-
-    </LinearLayout>
-
+    <!-- Legenda rolável: respostas longas acompanham a fala (karaokê na
+         Activity) sem corte de ellipsize; altura limitada a ~168dp. -->
     <TextView
         android:id="@+id/caption"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
-        android:ellipsize="end"
-        android:gravity="center"
-        android:maxLines="3"
+        android:fadeScrollbars="false"
+        android:gravity="center_horizontal"
+        android:maxHeight="168dp"
         android:paddingStart="32dp"
         android:paddingEnd="32dp"
+        android:paddingTop="12dp"
         android:paddingBottom="36dp"
+        android:scrollbars="vertical"
         android:textColor="#CFE3F5"
         android:textSize="17sp" />
 

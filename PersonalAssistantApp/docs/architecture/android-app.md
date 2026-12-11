@@ -15,6 +15,11 @@ para um tablet antigo com **Android 5.1.1 (API 22)**, cuja interface é **apenas
 do assistente** — fundo azul-escuro, olhos arredondados brilhantes, boquinha e legenda,
 no espírito do Pet Face.
 
+Entrada exclusivamente por voz (segurar o rosto): o campo de texto
+temporário de teste foi removido em 2026-12-10 a pedido do Áureo, junto
+do anel circular e dos arcos laterais ("orelhas") da expressão `OUVINDO`
+em `AvatarView`; a boca e a legenda de escuta seguem.
+
 ## Estrutura (MVVM)
 
 | Camada | Papel |
@@ -56,6 +61,15 @@ consultado somente como leitura; nada foi alterado lá por este repositório):
 - Verificação em 2026-12-10: sem chave, produção responde 401 `unauthorized`;
   com a chave, uma pergunta de agenda retornou HTTP 200, `outcome: handled`,
   reply presente e nenhuma interação.
+- **Legenda karaokê e rolável:** a legenda (`activity_avatar.xml`, sem
+  `ellipsize`/`maxLines`, altura limitada a 168dp com scrollbar vertical)
+  rola acompanhando a fala e destaca as palavras já ditas (negrito, 19sp
+  sobre a base de 17sp) e a atual (negrito, 21sp, cor `0xFFFFD98A`), tudo
+  na `AvatarActivity` por polling (~180ms): com o MP3 usa posição/duração
+  reais do `MediaPlayer`; com o TTS local (sem callback de palavra na
+  API 22), estima a fração pelo tempo decorrido (~15 caracteres/s). A
+  sincronia palavra a palavra ainda não foi conferida em fala real no
+  tablet — segue `draft`.
 
 ## Limitações conhecidas
 
