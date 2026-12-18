@@ -31,10 +31,16 @@ import androidx.lifecycle.ViewModelProvider;
 import com.personalassistant.app.R;
 import com.personalassistant.app.model.Expression;
 import com.personalassistant.app.model.VoiceAudio;
+import com.personalassistant.app.model.AssistantUiState;
 import com.personalassistant.app.viewmodel.AssistantViewModel;
+import com.personalassistant.app.audio.WavCommandRecorder;
+import com.personalassistant.app.logging.AppLog;
+import com.personalassistant.app.wakeword.WakeWordService;
 
 import java.util.ArrayList;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.util.Locale;
 
@@ -47,6 +53,10 @@ import java.util.Locale;
  *  - a resposta volta por texto na legenda e falada (TTS em pt-BR).
  */
 public final class AvatarActivity extends ComponentActivity {
+
+    /** Extra do WakeWordService: abrir ja escutando o comando (sem toque longo). */
+    public static final String EXTRA_AUTO_LISTEN =
+            "com.personalassistant.app.extra.AUTO_LISTEN";
 
     /** Intervalo do polling de progresso da fala (karaokê da legenda). */
     private static final long KARAOKE_TICK_MS = 180L;
@@ -62,6 +72,38 @@ public final class AvatarActivity extends ComponentActivity {
     private TextToSpeech tts;
     private boolean ttsReady;
     private MediaPlayer mediaPlayer;
+    /** True entre o acionamento/clique longo e o fim da resposta (repouso). */
+    private boolean captureInProgress;
+    /** True depois que o comando foi enviado, ate a resposta terminar. */
+    private boolean waitingForSpeechFinish;
+    private boolean speechInterrupted;
+    private WavCommandRecorder commandRecorder;
+
+    private final WakeWordService.TriggerListener wakeTriggerListener =
+            new WakeWordService.TriggerListener() {
+                @Override
+                public boolean onTrigger(String transcript) {
+                    if (captureInProgress) {
+                        return true;
+                    }
+                    AssistantUiState state = viewModel == null
+                            ? null : viewModel.getState().getValue();
+                    if (state != null
+                            && state.expression == Expression.FALANDO) {
+                        // Barge-in: "escuta" durante a resposta para o audio
+                        // na hora e abre a nova escuta (um "parar" em seguida
+                        // aborta essa gravacao no recorder).
+                        stopCurrentSpeech();
+                        startListening();
+                        return true;
+                    }
+                    if (isConversationBusy()) {
+                        return false;
+                    }
+                    startListening();
+                    return true;
+                }
+            };
 
     // Karaokê: progresso estimado (MP3 real ou TTS local) -> palavra atual.
     private final Handler karaokeHandler = new Handler(Looper.getMainLooper());
@@ -80,15 +122,29 @@ public final class AvatarActivity extends ComponentActivity {
                     new ActivityResultContracts.StartActivityForResult(), result -> {
                         if (result.getData() == null) {
                             viewModel.onListeningFailed();
+                            resumeWakeDetector();
                             return;
                         }
                         ArrayList<String> matches = result.getData()
                                 .getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
                         if (matches == null || matches.isEmpty()) {
                             viewModel.onListeningFailed();
+                            resumeWakeDetector();
                             return;
                         }
-                        viewModel.sendUserText(matches.get(0));
+                        String command = matches.get(0).trim();
+                        if (command.length() < 2) {
+                            AppLog.i("ZAIA_FLOW",
+                                    "fragmento ignorado ( <2 chars): " + command);
+                            viewModel.onListeningFailed();
+                            resumeWakeDetector();
+                            return;
+                        }
+                        waitingForSpeechFinish = true;
+                        AppLog.i("ZAIA_FLOW",
+                                "comando reconhecido: " + command);
+                        viewModel.sendUserText(command);
+                        resumeWakeDetector();
                     });
 
     @Override
@@ -104,6 +160,9 @@ public final class AvatarActivity extends ComponentActivity {
         // Sem isto a TextView não rola mesmo com maxHeight/scrollbars no XML.
         captionView.setMovementMethod(new ScrollingMovementMethod());
 
+        AppLog.init(getApplicationContext());
+        AppLog.i("ZAIA_FLOW", "AvatarActivity criada");
+        WakeWordService.start(getApplicationContext());
         viewModel = new ViewModelProvider(
                 this, new AssistantViewModelFactory(this))
                 .get(AssistantViewModel.class);
@@ -124,17 +183,41 @@ public final class AvatarActivity extends ComponentActivity {
             } else {
                 // Fim/troca de estado: para o polling e volta à legenda simples.
                 stopKaraokeAndRestore(state.caption);
+                if (waitingForSpeechFinish) {
+                    if (state.expression == Expression.NEUTRO
+                            && AssistantUiState.IDLE_CAPTION.equals(state.caption)) {
+                        // Resposta vazia (sem audio/TTS): volta ao repouso.
+                        resumeWakeDetector();
+                    } else if (state.expression == Expression.TRISTE
+                            || state.expression == Expression.CONFUSO) {
+                        // Erro/confirmacao sem evento de fala: retoma apos a
+                        // legenda de erro (nao retomar no NEUTRO avulso).
+                        karaokeHandler.postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                resumeWakeDetector();
+                            }
+                        }, 7000L);
+                    }
+                }
             }
         });
 
         viewModel.getSpeakEvents().observe(this, text -> {
+            if (text != null) {
+                AppLog.i("ZAIA_FLOW", "resposta TTS: " + text);
+            }
             if (text != null && ttsReady) {
                 speak(text);
+            } else if (text != null) {
+                // Sem TTS utilizavel: legenda sem voz, mas libera o repouso.
+                resumeWakeDetector();
             }
         });
 
         viewModel.getAudioEvents().observe(this, audio -> {
             if (audio != null) {
+                AppLog.i("ZAIA_FLOW", "resposta MP3: " + audio.text);
                 playMp3(audio);
             }
         });
@@ -146,21 +229,228 @@ public final class AvatarActivity extends ComponentActivity {
         });
 
         initTts();
+        handleAutoListen(getIntent());
     }
 
     private void startListening() {
+        captureInProgress = true;
+        pauseWakeDetector();
+        AppLog.i("ZAIA_FLOW", "escuta de comando aberta");
         viewModel.onFaceLongPress();
+        if (commandRecorder != null) {
+            return;
+        }
+        commandRecorder = new WavCommandRecorder(
+                getApplicationContext(), new WavCommandRecorder.Listener() {
+                    @Override
+                    public void onLevel(final double rms) {
+                        karaokeHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                float level = (float) ((rms - 250.0) / 2250.0);
+                                if (level < 0f) {
+                                    level = 0f;
+                                } else if (level > 1f) {
+                                    level = 1f;
+                                }
+                                avatarView.setListenLevel(level);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onFinished(final File file, final long durationMs) {
+                        karaokeHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                commandRecorder = null;
+                                avatarView.setListenLevel(0f);
+                                AppLog.i("ZAIA_FLOW", "audio gravado: "
+                                        + file.length() + " bytes, "
+                                        + durationMs + "ms");
+                                sendRecordedAudio(file);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onError(final String message,
+                                        final boolean useFallbackGoogle) {
+                        karaokeHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                commandRecorder = null;
+                                avatarView.setListenLevel(0f);
+                                AppLog.e("ZAIA_FLOW", "gravador: " + message);
+                                if (useFallbackGoogle) {
+                                    startGoogleListening();
+                                } else {
+                                    viewModel.onListeningFailed();
+                                    resumeWakeDetector();
+                                }
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onAborted() {
+                        karaokeHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                commandRecorder = null;
+                                avatarView.setListenLevel(0f);
+                                AppLog.i("ZAIA_FLOW",
+                                        "gravacao abortada pela palavra parar");
+                                viewModel.onRecordingAborted();
+                                resumeWakeDetector();
+                            }
+                        });
+                    }
+                }, WakeWordService.getSharedModel());
+        commandRecorder.start();
+    }
+
+    /** Reserva apenas para falha de inicializacao do gravador proprio. */
+    private void startGoogleListening() {
         Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
         intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale comigo");
+        // Tolera pausas no meio do comando antes de encerrar a escuta.
+        intent.putExtra(
+                RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 5000L);
+        intent.putExtra(
+                RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+                5000L);
         try {
             speechLauncher.launch(intent);
         } catch (Exception ignored) {
             // Sem reconhecedor de voz neste aparelho: a legenda avisa.
             viewModel.onListeningFailed();
+            resumeWakeDetector();
         }
+    }
+
+    private void sendRecordedAudio(final File file) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    byte[] bytes = readFile(file);
+                    final String base64 = Base64.encodeToString(
+                            bytes, Base64.NO_WRAP);
+                    karaokeHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            waitingForSpeechFinish = true;
+                            viewModel.sendAudioMessage(base64, "audio/wav");
+                            // Detector volta ja no envio: "escuta" durante a
+                            // resposta interrompe a fala (barge-in).
+                            resumeWakeDetector();
+                        }
+                    });
+                } catch (Exception e) {
+                    karaokeHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            viewModel.onListeningFailed();
+                            resumeWakeDetector();
+                        }
+                    });
+                } finally {
+                    file.delete();
+                }
+            }
+        }, "zaia-send-audio").start();
+    }
+
+    private static byte[] readFile(File file) throws java.io.IOException {
+        FileInputStream in = new FileInputStream(file);
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+                out.write(buffer, 0, read);
+            }
+            return out.toByteArray();
+        } finally {
+            in.close();
+        }
+    }
+
+    private void handleAutoListen(final Intent intent) {
+        if (intent == null
+                || !intent.getBooleanExtra(EXTRA_AUTO_LISTEN, false)
+                || captureInProgress) {
+            return;
+        }
+        AppLog.i("ZAIA_FLOW", "auto-listen recebido");
+        if (isConversationBusy()) {
+            forceResumeWakeDetector();
+            return;
+        }
+        avatarView.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!captureInProgress) {
+                    startListening();
+                }
+            }
+        });
+    }
+
+    private boolean isConversationBusy() {
+        if (viewModel == null) {
+            return false;
+        }
+        AssistantUiState state = viewModel.getState().getValue();
+        if (state == null) {
+            return false;
+        }
+        return state.expression == Expression.OUVINDO
+                || state.expression == Expression.PENSANDO
+                || state.expression == Expression.FALANDO;
+    }
+
+    private void pauseWakeDetector() {
+        WakeWordService.pause(getApplicationContext());
+    }
+
+    private void resumeWakeDetector() {
+        if (!captureInProgress) {
+            return;
+        }
+        captureInProgress = false;
+        waitingForSpeechFinish = false;
+        WakeWordService.resume(getApplicationContext());
+    }
+
+    /** Retomada mesmo sem captura em curso (ex.: acionamento durante a fala). */
+    private void forceResumeWakeDetector() {
+        captureInProgress = false;
+        waitingForSpeechFinish = false;
+        WakeWordService.resume(getApplicationContext());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        WakeWordService.setTriggerListener(wakeTriggerListener);
+    }
+
+    @Override
+    protected void onPause() {
+        WakeWordService.clearTriggerListener(wakeTriggerListener);
+        super.onPause();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAutoListen(intent);
     }
 
     private void initTts() {
@@ -183,16 +473,26 @@ public final class AvatarActivity extends ComponentActivity {
                 @Override
                 public void onDone(String utteranceId) {
                     runOnUiThread(() -> {
+                        if (speechInterrupted) {
+                            speechInterrupted = false;
+                            return;
+                        }
                         stopKaraokeAndRestore();
                         viewModel.onSpeechFinished();
+                        resumeWakeDetector();
                     });
                 }
 
                 @Override
                 public void onError(String utteranceId) {
                     runOnUiThread(() -> {
+                        if (speechInterrupted) {
+                            speechInterrupted = false;
+                            return;
+                        }
                         stopKaraokeAndRestore();
                         viewModel.onSpeechFinished();
+                        resumeWakeDetector();
                     });
                 }
             });
@@ -212,6 +512,7 @@ public final class AvatarActivity extends ComponentActivity {
             mediaPlayer.setOnCompletionListener(mp -> {
                 stopKaraokeAndRestore(audio.text);
                 viewModel.onSpeechFinished();
+                resumeWakeDetector();
             });
             mediaPlayer.setOnErrorListener((mp, what, extra) -> {
                 stopKaraoke();
@@ -220,6 +521,7 @@ public final class AvatarActivity extends ComponentActivity {
                 } else {
                     stopKaraokeAndRestore(audio.text);
                     viewModel.onSpeechFinished();
+                    resumeWakeDetector();
                 }
                 return true;
             });
@@ -236,8 +538,23 @@ public final class AvatarActivity extends ComponentActivity {
                 speak(audio.text);
             } else {
                 viewModel.onSpeechFinished();
+                resumeWakeDetector();
             }
         }
+    }
+
+    private void stopCurrentSpeech() {
+        speechInterrupted = true;
+        try {
+            if (tts != null) {
+                tts.stop();
+            }
+        } catch (Exception ignored) {
+        }
+        releasePlayer();
+        stopKaraokeAndRestore(karaokeText);
+        AppLog.i("ZAIA_FLOW", "fala interrompida por acionamento (escuta)");
+        viewModel.onSpeechFinished();
     }
 
     private void releasePlayer() {
@@ -258,6 +575,7 @@ public final class AvatarActivity extends ComponentActivity {
         String spoken = stripForSpeech(text);
         if (spoken.isEmpty()) {
             viewModel.onSpeechFinished();
+            resumeWakeDetector();
             return;
         }
         Bundle params = new Bundle();
@@ -527,6 +845,11 @@ public final class AvatarActivity extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
+        if (commandRecorder != null) {
+            commandRecorder.cancel();
+            commandRecorder = null;
+        }
+        forceResumeWakeDetector();
         karaokeHandler.removeCallbacksAndMessages(null);
         stopKaraoke();
         releasePlayer();

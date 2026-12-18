@@ -71,6 +71,52 @@ consultado somente como leitura; nada foi alterado lá por este repositório):
   sincronia palavra a palavra ainda não foi conferida em fala real no
   tablet — segue `draft`.
 
+### Protótipo de acionamento por voz (branch `personalização`)
+
+- `WakeWordService` em primeiro plano (`START_STICKY`, notificação permanente
+  e `BootReceiver`) mantém o Vosk offline (modelo pequeno pt em
+  `/sdcard/vosk-pt`, ainda **não** empacotado no APK) ouvindo em repouso,
+  com o app aberto ou fechado. A gramática tem **só a palavra de comando
+  “escuta”** (`escuta`/`escute` + `[unk]`), pedido do Áureo em 2026-12-17
+  substituindo a lista inicial de 30 verbos — o log do Vosk confirma a
+  gramática enxuta e o acionamento por “escute”.
+- A palavra de acionamento **só chama a atenção**: o serviço pausa o Vosk,
+  abre a `AvatarActivity` já escutando (extra `AUTO_LISTEN`) e o comando é
+  **gravado pelo gravador próprio** (`WavCommandRecorder`, WAV PCM no
+  aparelho, sem abrir o reconhecedor do Google) e enviado em base64 no
+  mesmo `POST /android/messages`; o servidor transcreve (Groq Whisper,
+  campo `transcript` na resposta) e processa a Zaia. O reconhecedor do
+  Google ficou só como reserva para falha de inicialização do gravador.
+  Fim da resposta/falha retomam o repouso (1,5s de atraso para liberar o
+  microfone); fragmentos de 1 letra do caminho de reserva são ignorados.
+  **“Parar” aborta:** durante a gravação, o gravador roda no mesmo fluxo
+  de áudio um reconhecedor só de `parar` (modelo compartilhado, confiança
+  ≥0,45): se o usuário falar “parar”, a gravação é descartada sem envio e
+  volta ao repouso. Durante a resposta falada, o detector volta a ouvir
+  no envio: “escuta” interrompe TTS/MP3 na hora (barge-in) e abre nova
+  escuta — um “parar” em seguida aborta essa gravação. Rede de segurança:
+  transcrição exatamente “parar” no servidor devolve “Entendido, parei.”
+  sem rodar turno.
+- Log persistente próprio (`logging/AppLog`): arquivo
+  `files/logs/zaia.log` no aparelho (rotação de 1 MB, 3 arquivos),
+  espelhado no logcat, registrando acionamentos, gravações, envios,
+  respostas e erros para melhoria contínua a partir dos testes do Áureo.
+- Avatar por estado (pedido do Áureo): em `OUVINDO` (legenda
+  “Ouvindo…”), olhos maiores e inclinados para dentro, olhar para baixo
+  em direção a quem fala e boca entreaberta que reage ao nível real da
+  voz do gravador (`listenLevel` por RMS), com varredura do olhar,
+  inclinação sutil da cabeça e ondinhas sonoras dos lados; em
+  `PENSANDO` (legenda “Enviando seu áudio…” enquanto a Zaia processa),
+  olhos assimétricos com olhar para cima/esquerda e boca de lado.
+- Olhos: sonolência sem interação e piscada espontânea passaram a 10
+  minutos (de 3min e ~3–7s), a pedido do Áureo.
+- **Pendente, segue `draft`:** teste com a voz do Áureo de ponta a ponta
+  (acionamento → comando → Vercel → resposta) — um ciclo ambiente já
+  gravou, transcreveu no servidor, respondeu e retomou o repouso —,
+  acionamento com o app fechado, reboot, e empacotamento do modelo. Falsos disparos
+  com TV/conversa foram observados na lista antiga de 30 verbos e seguem
+  possíveis quando “escuta” aparece na fala ambiente.
+
 ## Limitações conhecidas
 
 - Tools com aprovação pausam o turno (`interactions` não vazio na resposta):

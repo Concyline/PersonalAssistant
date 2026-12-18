@@ -4,6 +4,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Protótipo "Zaia" (WakeWordTestActivity): microfone e modelo no SD interno. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- minSdk 22 (Android 5.1.1) é definido no app/build.gradle.kts. -->
 
     <application
@@ -23,6 +30,26 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Serviço sempre ativo de acionamento (repouso) + religamento no boot. -->
+        <service
+            android:name=".wakeword.WakeWordService"
+            android:exported="false" />
+
+        <receiver
+            android:name=".wakeword.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Spike de sensibilidade do "Zaia" via adb (sem intent-filter de launcher). -->
+        <activity
+            android:name=".ui.WakeWordTestActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize"
+            android:exported="true"
+            android:screenOrientation="sensor" />
 
     </application>
 

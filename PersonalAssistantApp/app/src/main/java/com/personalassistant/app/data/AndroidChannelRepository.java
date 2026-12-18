@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.personalassistant.app.logging.AppLog;
+
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -91,8 +93,39 @@ public final class AndroidChannelRepository implements AssistantRepository {
         }).start();
     }
 
+    @Override
+    public void sendAudioMessage(final String audioBase64,
+                                 final String audioMimeType,
+                                 final Callback callback) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    JSONObject body = new JSONObject()
+                            .put("conversationId", conversationId())
+                            .put("audioBase64", audioBase64)
+                            .put("audioMimeType", audioMimeType)
+                            .put("idempotencyKey", UUID.randomUUID().toString())
+                            .put("voice", true);
+                    HttpResult result = request("POST", "/android/messages", body.toString());
+                    if (result.code == 200) {
+                        handleSuccess(result.body, callback);
+                    } else {
+                        callback.onError(friendlyMessage(result));
+                    }
+                } catch (Exception e) {
+                    callback.onError("Sem conexão com o agente. Verifique a rede do tablet.");
+                }
+            }
+        }).start();
+    }
+
     private void handleSuccess(String body, Callback callback) throws Exception {
         JSONObject json = new JSONObject(body);
+        if (json.has("transcript")) {
+            AppLog.i("ZAIA_FLOW", "transcricao do servidor: "
+                    + json.optString("transcript", ""));
+        }
         JSONArray interactions = json.optJSONArray("interactions");
         boolean awaiting = "awaiting-input".equals(json.optString("outcome", ""))
                 || (interactions != null && interactions.length() > 0);

@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel;
 
 import com.personalassistant.app.data.AssistantRepository;
 import com.personalassistant.app.emotion.EmotionDetector;
+import com.personalassistant.app.logging.AppLog;
 import com.personalassistant.app.model.AssistantUiState;
 import com.personalassistant.app.model.VoiceAudio;
 import com.personalassistant.app.model.Expression;
@@ -21,8 +22,9 @@ import com.personalassistant.app.model.Expression;
  */
 public final class AssistantViewModel extends ViewModel {
 
-    /** Tempo sem interação até o rosto ficar sonolento (como à noite no artigo). */
-    private static final long IDLE_TO_SLEEP_MS = 180000;
+    /** Tempo sem interação até o rosto ficar sonolento; pedido do Áureo:
+     *  olhos abertos por pelo menos 10 minutos com o app aberto. */
+    private static final long IDLE_TO_SLEEP_MS = 10L * 60L * 1000L;
     /** A emoção da resposta volta sozinha ao neutro depois da fala. */
     private static final long EMOTION_HOLD_MS = 6000;
 
@@ -84,9 +86,19 @@ public final class AssistantViewModel extends ViewModel {
 
     /** O reconhecimento de voz falhou ou foi cancelado. */
     public void onListeningFailed() {
+        AppLog.i("ZAIA_FLOW", "reconhecimento de comando falhou/cancelou");
         if (!busy) {
-            set(Expression.TRISTE, "Não consegui ouvir. Segure o rosto e fale de novo.");
+            set(Expression.TRISTE, "Não consegui ouvir. Fale de novo.");
             scheduleEmotionReturn();
+        }
+    }
+
+    /** "Parar" durante a gravacao: descarta o comando e volta ao repouso. */
+    public void onRecordingAborted() {
+        AppLog.i("ZAIA_FLOW", "gravacao abortada pelo usuario (parar)");
+        if (!busy) {
+            cancelEmotionReturn();
+            set(Expression.NEUTRO, AssistantUiState.IDLE_CAPTION);
         }
     }
 
@@ -99,9 +111,28 @@ public final class AssistantViewModel extends ViewModel {
         busy = true;
         armIdleTimer();
         cancelEmotionReturn();
+        AppLog.i("ZAIA_FLOW", "enviando comando para a Zaia: " + text.trim());
         set(Expression.PENSANDO, text.trim());
 
-        repository.sendMessage(text.trim(), new AssistantRepository.Callback() {
+        repository.sendMessage(text.trim(), newReplyCallback());
+    }
+
+    /** Envia o audio gravado no aparelho; o servidor transcreve e processa. */
+    public void sendAudioMessage(String audioBase64, String audioMimeType) {
+        if (busy || audioBase64 == null || audioBase64.isEmpty()) {
+            return;
+        }
+        busy = true;
+        armIdleTimer();
+        cancelEmotionReturn();
+        AppLog.i("ZAIA_FLOW", "enviando audio para a Zaia: "
+                + audioBase64.length() + " base64 chars, mime=" + audioMimeType);
+        set(Expression.PENSANDO, "Enviando seu áudio…");
+        repository.sendAudioMessage(audioBase64, audioMimeType, newReplyCallback());
+    }
+
+    private AssistantRepository.Callback newReplyCallback() {
+        return new AssistantRepository.Callback() {
             @Override
             public void onPartialReply(String partialText) {
                 // Legenda ao vivo é opcional no v1: mantém "Entendi: ..." estável
@@ -112,6 +143,10 @@ public final class AssistantViewModel extends ViewModel {
             public void onReply(String reply, String audioBase64, String audioMimeType) {
                 busy = false;
                 armIdleTimer();
+                AppLog.i("ZAIA_FLOW", "resposta recebida: "
+                        + (reply == null ? 0 : reply.trim().length())
+                        + " chars, audio=" + (audioBase64 != null
+                        && !audioBase64.isEmpty()));
                 if (reply == null || reply.trim().isEmpty()) {
                     set(Expression.NEUTRO, AssistantUiState.IDLE_CAPTION);
                     return;
@@ -138,6 +173,7 @@ public final class AssistantViewModel extends ViewModel {
             public void onAwaitingInput() {
                 busy = false;
                 armIdleTimer();
+                AppLog.i("ZAIA_FLOW", "turno aguardando confirmacao do usuario");
                 set(Expression.CONFUSO,
                         "Preciso de uma confirmação sua para continuar. "
                                 + "Veja o aviso no Telegram e fale comigo de novo.");
@@ -148,10 +184,11 @@ public final class AssistantViewModel extends ViewModel {
             public void onError(String message) {
                 busy = false;
                 armIdleTimer();
+                AppLog.e("ZAIA_FLOW", "erro no envio/resposta: " + message);
                 set(Expression.TRISTE, message);
                 scheduleEmotionReturn();
             }
-        });
+        };
     }
 
     /** A View começou a tocar o MP3: usa a duração REAL dele como trava. */
@@ -190,6 +227,7 @@ public final class AssistantViewModel extends ViewModel {
         }, new Runnable() {
             @Override
             public void run() {
+                AppLog.e("ZAIA_FLOW", "health check falhou: sem conexao");
                 state.postValue(new AssistantUiState(Expression.TRISTE,
                         "Sem conexão com o agente."));
             }
@@ -204,6 +242,7 @@ public final class AssistantViewModel extends ViewModel {
             @Override
             public void run() {
                 if (!busy) {
+                    AppLog.i("ZAIA_FLOW", "repouso visual apos 10min sem interacao");
                     set(Expression.SONOLENTO, "");
                 }
             }

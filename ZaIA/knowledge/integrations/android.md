@@ -33,6 +33,17 @@ Base: `https://<projeto>.vercel.app`. Todas as rotas exigem `Authorization: Bear
 
 - `conversationId` é gerado pelo app (UUID por conversa), persistido no aparelho e reutilizado em todas as mensagens dela. Nova conversa = novo UUID. O servidor monta o endereço `android:<tenant>:<conversationId>`; o app nunca envia `tenant_id`.
 - `message` é texto não vazio de até 8.000 caracteres.
+- Alternativa a `message`: `audioBase64` (+ `audioMimeType`, padrão
+  `audio/wav`) com o comando gravado no aparelho. O canal transcreve com
+  Groq Whisper (`whisper-large-v3-turbo`, `language: pt`, exige
+  `GROQ_API_KEY`), remove uma frase de acionamento vazada no início
+  (`ei zaia|zaya|saia|escuta|escute`) e processa a transcrição como `message`; a
+  resposta `200` inclui `transcript`. Base64 acima de 4.000.000 de
+  caracteres é `400`; falha de transcrição é `502
+  audio_transcription_failed` e áudio sem fala entendível é `422
+  audio_unintelligible`. Transcrição exatamente `parar` (rede de
+  segurança para o abortamento local do app) não roda turno: responde
+  `outcome: "stopped"`, `reply: "Entendido, parei."`.
 - `idempotencyKey` (1–256 caracteres) protege contra reenvio em retry de rede: o mesmo par conversa+chave não roda duas vezes.
 - A rota fica em `turnPolicy: "queue"`: mensagens da mesma conversa não se embaralham.
 
@@ -68,7 +79,9 @@ Erros: `400` corpo/conversa/mensagem inválidos, `401` sem Bearer válido, `502`
 # Limites do v1
 
 - Sem push: lembretes proativos continuam saindo só pelo Telegram (cron das schedules); avisar o app exige FCM, fora do v1.
-- Sem upload/voz no Android; só texto.
+- Voz de entrada no Android entrou em 2026-12-17 (branch `personalização`):
+  o app grava WAV no aparelho e envia `audioBase64` neste mesmo POST; a
+  transcrição depende de `GROQ_API_KEY` na Vercel (mesma do Telegram).
 - Contrato síncrono: o POST espera o turno terminar. Turnos muito longos estouram os 120 s (`504`); o remédio previsto é um endpoint de streaming, mudança separada.
 - Token embutido num APK distribuído pode ser extraído por quem tem o aparelho; aceitável no uso pessoal/sideload. Rotacionar = trocar `ANDROID_API_KEY` na Vercel e no app.
 
@@ -78,6 +91,7 @@ Erros: `400` corpo/conversa/mensagem inválidos, `401` sem Bearer válido, `502`
 | --- | --- |
 | `ANDROID_API_KEY` | Bearer pessoal exigido nas rotas `/android/*`. |
 | `TELEGRAM_LEGACY_OWNER_ID` | Tenant proprietário resolvido pelo canal (mesmo do Telegram/Alexa). |
+| `GROQ_API_KEY` | Transcrição Whisper do áudio de comando (`audioBase64`); mesma chave do Telegram. |
 
 Nunca coloque valores no bundle; apenas nomes.
 

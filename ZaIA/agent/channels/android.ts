@@ -16,6 +16,10 @@ const GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
 const MAX_SPEECH_CHARS = 4_000;
 const VOICE_LOOKUP_TIMEOUT_MS = 10_000;
 const SYNTHESIS_TIMEOUT_MS = 25_000;
+const GROQ_TRANSCRIPTION_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
+const GROQ_MODEL = "whisper-large-v3-turbo";
+const MAX_AUDIO_BASE64_CHARS = 4_000_000;
+const AUDIO_TRANSCRIPTION_TIMEOUT_MS = 30_000;
 
 let cachedFemalePtBrVoice: string | undefined;
 const CONVERSATION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -340,6 +344,56 @@ async function wavToMp3(wav: Buffer): Promise<ArrayBuffer> {
   }
 }
 
+/* Transcricao do audio gravado no tablet (o gravador proprio envia WAV):
+ * mesmo caminho do Telegram (Whisper na Groq), duplicado aqui para o canal
+ * Android nao depender da rota do Telegram. */
+function androidAudioUploadFormat(mimeType: string): { filename: string; contentType: string } {
+  const mime = mimeType.toLowerCase();
+  if (mime.includes("ogg") || mime.includes("opus")) return { filename: "audio.ogg", contentType: "audio/ogg" };
+  if (mime.includes("mpeg") || mime.includes("mp3")) return { filename: "audio.mp3", contentType: "audio/mpeg" };
+  if (mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac")) return { filename: "audio.m4a", contentType: "audio/mp4" };
+  if (mime.includes("webm")) return { filename: "audio.webm", contentType: "audio/webm" };
+  if (mime.includes("flac")) return { filename: "audio.flac", contentType: "audio/flac" };
+  return { filename: "audio.wav", contentType: "audio/wav" };
+}
+
+async function transcribeAndroidAudio(bytes: Buffer, mimeType: string): Promise<string> {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) throw new Error("GROQ_API_KEY não configurada");
+
+  const upload = androidAudioUploadFormat(mimeType);
+  const form = new FormData();
+  form.append("model", GROQ_MODEL);
+  form.append("language", "pt");
+  form.append("response_format", "json");
+  form.append("temperature", "0");
+  form.append("file", new Blob([new Uint8Array(bytes)], { type: upload.contentType }), upload.filename);
+
+  const response = await fetch(GROQ_TRANSCRIPTION_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: form,
+    signal: AbortSignal.timeout(AUDIO_TRANSCRIPTION_TIMEOUT_MS),
+  });
+  const payload = (await response.json().catch(() => ({}))) as {
+    text?: string;
+    error?: { message?: string };
+  };
+  if (!response.ok) {
+    throw new Error(`Groq HTTP ${response.status}: ${payload.error?.message ?? "erro"}`);
+  }
+  return (payload.text ?? "").trim();
+}
+
+/* A palavra de acionamento so chama a atencao: se ela vazar para o audio
+ * transcrito (cauda capturada pelo gravador), tira do inicio do comando. */
+function stripWakePhrase(transcript: string): string {
+  const stripped = transcript
+    .replace(/^\s*(?:ei\s+)?(?:zaia|zaya|saia|escuta|escute)\b[\s,:.-]*/i, "")
+    .trim();
+  return stripped || transcript.trim();
+}
+
 async function synthesizeSpeech(
   text: string,
   abortSignal: AbortSignal,
@@ -423,7 +477,7 @@ export default defineChannel({
         return jsonError(400, "invalid_request", "Corpo JSON inválido.");
       }
 
-      const { conversationId, message, idempotencyKey, voice } = body;
+      const { conversationId, message, idempotencyKey, voice, audioBase64, audioMimeType } = body;
       if (
         typeof conversationId !== "string" ||
         !CONVERSATION_ID_PATTERN.test(conversationId)
@@ -434,16 +488,94 @@ export default defineChannel({
           "conversationId inválido. Gere um UUID por conversa e reutilize o mesmo ID nas mensagens seguintes.",
         );
       }
+      const hasAudio =
+        typeof audioBase64 === "string" && audioBase64.length > 0;
       if (
-        typeof message !== "string" ||
-        !message.trim() ||
-        message.length > MAX_MESSAGE_CHARS
+        audioBase64 !== undefined &&
+        (typeof audioBase64 !== "string" ||
+          audioBase64.length > MAX_AUDIO_BASE64_CHARS)
       ) {
         return jsonError(
           400,
           "invalid_request",
-          `message deve ser um texto não vazio de até ${MAX_MESSAGE_CHARS} caracteres.`,
+          "audioBase64 inválido ou grande demais para um comando de voz.",
         );
+      }
+      if (
+        audioMimeType !== undefined &&
+        typeof audioMimeType !== "string"
+      ) {
+        return jsonError(
+          400,
+          "invalid_request",
+          "audioMimeType deve ser texto quando informado.",
+        );
+      }
+      if (
+        !hasAudio &&
+        (typeof message !== "string" ||
+          !message.trim() ||
+          message.length > MAX_MESSAGE_CHARS)
+      ) {
+        return jsonError(
+          400,
+          "invalid_request",
+          `message deve ser um texto não vazio de até ${MAX_MESSAGE_CHARS} caracteres, ou informe audioBase64.`,
+        );
+      }
+
+      let messageText = typeof message === "string" ? message.trim() : "";
+      let transcript: string | undefined;
+      if (hasAudio) {
+        const audioBytes = Buffer.from(audioBase64 as string, "base64");
+        if (audioBytes.length < 44) {
+          return jsonError(
+            400,
+            "invalid_request",
+            "audioBase64 curto demais para ser um comando de voz.",
+            { conversationId },
+          );
+        }
+        try {
+          transcript = stripWakePhrase(
+            await transcribeAndroidAudio(
+              audioBytes,
+              typeof audioMimeType === "string" ? audioMimeType : "audio/wav",
+            ),
+          );
+        } catch (error) {
+          console.error(
+            "[android] falha ao transcrever audio:",
+            error instanceof Error ? error.message : error,
+          );
+          return jsonError(
+            502,
+            "audio_transcription_failed",
+            "Não consegui transcrever seu áudio agora. Tente de novo em instantes.",
+            { conversationId },
+          );
+        }
+        if (!transcript) {
+          return jsonError(
+            422,
+            "audio_unintelligible",
+            "Não consegui entender o áudio. Pode repetir?",
+            { conversationId },
+          );
+        }
+        messageText = transcript;
+        // Rede de seguranca: se o "parar" escapou do detector local, nao
+        // roda turno — so devolve a confirmacao curta para o app retomar.
+        if (/^parar$/i.test(messageText)) {
+          return Response.json({
+            ok: true,
+            conversationId,
+            outcome: "stopped",
+            reply: "Entendido, parei.",
+            interactions: [],
+            transcript,
+          });
+        }
       }
       if (
         idempotencyKey !== undefined &&
@@ -469,7 +601,7 @@ export default defineChannel({
       const address = `android:${resolved.tenantId}:${conversationId}`;
       let delivery;
       try {
-        delivery = await from(address).send(message, {
+        delivery = await from(address).send(messageText, {
           auth: resolved.auth,
           context: [resolved.profileContext],
           ...(idempotencyKey
@@ -542,6 +674,7 @@ export default defineChannel({
           outcome: result.outcome,
           reply: replyText,
           interactions: result.interactions,
+          ...(transcript ? { transcript } : {}),
           ...(voice ? { voice: true } : {}),
           ...(audio ? { audio } : {}),
           ...(audioError ? { audioError } : {}),

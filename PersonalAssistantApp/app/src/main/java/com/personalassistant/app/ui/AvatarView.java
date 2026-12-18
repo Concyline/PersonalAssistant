@@ -30,6 +30,8 @@ public final class AvatarView extends View {
     private static final long BLINK_OPEN_MS = 160;
     private static final long BLINK_TOTAL_MS =
             BLINK_CLOSE_MS + BLINK_HOLD_MS + BLINK_OPEN_MS;
+    // Pedido do Áureo: olhos abertos por pelo menos 10 minutos com o app aberto.
+    private static final long BLINK_INTERVAL_MS = 10L * 60L * 1000L;
     private long blinkStartMs;
     // Valores exibidos das expressões: deslizam (lerp) para os alvos do
     // switch, sem saltos quando a expressão muda.
@@ -50,6 +52,10 @@ public final class AvatarView extends View {
     private float gazeY;
     private float gazeTargetX;
     private float gazeTargetY;
+    // Nivel de voz ao vivo (0..1) durante OUVINDO, vindo do gravador.
+    private float listenLevel;
+    private float listenLevelTarget;
+    private long listenLevelUpdatedMs;
     private long sparkleBurstStartMs;
     // Reação sorteada a cada toque/carinho (nunca repete a anterior na sequência).
     private static final int TAP_SPARKLE = 0;
@@ -80,13 +86,7 @@ public final class AvatarView extends View {
                 public void run() {
                     blinkStartMs = 0;
                     invalidate();
-                    // De vez em quando, piscada dupla rápida.
-                    if (random.nextInt(100) < 18) {
-                        handler.postDelayed(blinkRunnable,
-                                280 + random.nextInt(250));
-                    } else {
-                        scheduleBlink();
-                    }
+                    scheduleBlink();
                 }
             }, BLINK_TOTAL_MS);
         }
@@ -209,6 +209,12 @@ public final class AvatarView extends View {
         return expression;
     }
 
+    /** Chamado pelo gravador com o nivel da voz (0..1) durante a escuta. */
+    public void setListenLevel(float level) {
+        listenLevelTarget = Math.max(0f, Math.min(1f, level));
+        listenLevelUpdatedMs = System.currentTimeMillis();
+    }
+
     private void scheduleGlance() {
         handler.postDelayed(glanceRunnable, 3500 + random.nextInt(6500));
     }
@@ -218,8 +224,7 @@ public final class AvatarView extends View {
     }
 
     private void scheduleBlink() {
-        // Intervalo aleatório entre piscadas (2,8s a 7,5s).
-        handler.postDelayed(blinkRunnable, 2800 + random.nextInt(4700));
+        handler.postDelayed(blinkRunnable, BLINK_INTERVAL_MS);
     }
 
     @Override
@@ -243,6 +248,10 @@ public final class AvatarView extends View {
         eyeY += bob;
         gazeX += (gazeTargetX - gazeX) * 0.18f;
         gazeY += (gazeTargetY - gazeY) * 0.18f;
+        if (now - listenLevelUpdatedMs > 350L) {
+            listenLevelTarget = 0f;
+        }
+        listenLevel += (listenLevelTarget - listenLevel) * 0.35f;
 
         int color = eyeColor(expression);
         eyePaint.setColor(color);
@@ -283,7 +292,24 @@ public final class AvatarView extends View {
                 targetLeftYOffset = -unit * 0.035f;
                 targetRightYOffset = unit * 0.025f;
                 break;
+            case OUVINDO:
+                // Ouvindo de verdade: olhos maiores e atentos, reagindo ao
+                // volume da voz, olhar varrendo quem fala (para baixo).
+                targetLeftScale = 1.12f + listenLevel * 0.10f;
+                targetRightScale = 1.12f + listenLevel * 0.10f;
+                targetLeftTilt = -6f;
+                targetRightTilt = 6f;
+                targetEyeHFactor = 1.38f + listenLevel * 0.22f;
+                gazeTargetX = (float) Math.sin(now / 950.0) * unit * 0.026f
+                        * (0.4f + 0.6f * listenLevel);
+                gazeTargetY = unit * 0.014f
+                        + (float) Math.cos(now / 1400.0) * unit * 0.008f;
+                break;
             case PENSANDO:
+                targetLeftScale = 0.97f;
+                targetRightScale = 0.90f;
+                targetLeftTilt = -10f;
+                targetRightTilt = 5f;
                 targetLeftYOffset = -eyeW * 1.30f * 0.16f;
                 targetRightYOffset = -eyeW * 1.30f * 0.16f;
                 gazeTargetX = -unit * 0.012f;
@@ -342,6 +368,12 @@ public final class AvatarView extends View {
         canvas.translate(cx, cy + bob);
         canvas.scale(pop, pop);
         canvas.translate(-cx, -(cy + bob));
+        if (expression == Expression.OUVINDO) {
+            // Cabecinha inclinando para quem fala, bem sutil.
+            float lean = (float) Math.sin(now / 2400.0) * 2.0f
+                    * (0.4f + 0.6f * listenLevel);
+            canvas.rotate(lean, cx, cy + bob);
+        }
 
         drawEye(canvas, leftX, leftY, eyeW * dispLeftScale, eyeH * dispLeftScale,
                 dispLeftTilt, leftOpen);
@@ -355,6 +387,9 @@ public final class AvatarView extends View {
 
         eyePaint.setShadowLayer(0, 0, 0, 0);
         drawMouth(canvas, cx, cy + bob + unit * 0.150f, eyeW, unit, color);
+        if (expression == Expression.OUVINDO) {
+            drawListeningWaves(canvas, cx, eyeY, eyeW, eyeGap, now);
+        }
         if (expression == Expression.APAIXONADO && tapVariant == TAP_SPARKLE) {
             drawSparkleBurst(canvas, cx, cy + bob, eyeW, eyeH, unit);
         }
@@ -416,6 +451,36 @@ public final class AvatarView extends View {
         float u = t - 1f;
         float eased = 1f + c3 * u * u * u + c1 * u * u;
         return 0.94f + 0.06f * eased;
+    }
+
+    /** Ondinhas sonoras sutis dos lados da cabeca durante a escuta. */
+    private void drawListeningWaves(Canvas canvas, float cx, float eyeY,
+                                    float eyeW, float eyeGap, long now) {
+        float strength = 0.25f + 0.75f * listenLevel;
+        float phase = (now % 1400L) / 1400f;
+        Paint paint = new Paint(decorPaint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setShadowLayer(0, 0, 0, 0);
+        paint.setColor(0xFFFFF8E7);
+        for (int side = -1; side <= 1; side += 2) {
+            float centerX = cx + side * (eyeGap + eyeW * 0.95f);
+            for (int i = 0; i < 2; i++) {
+                float radius = eyeW * (0.85f + i * 0.45f + phase * 0.70f);
+                int alpha = (int) ((1f - phase) * (60f + 100f * strength)
+                        * (i == 0 ? 1f : 0.55f));
+                if (alpha <= 0) {
+                    continue;
+                }
+                paint.setAlpha(alpha);
+                paint.setStrokeWidth(dp(i == 0 ? 4f : 3f));
+                RectF arc = new RectF(centerX - radius, eyeY - radius,
+                        centerX + radius, eyeY + radius);
+                float start = side > 0 ? -50f : 130f;
+                canvas.drawArc(arc, start, 100f, false, paint);
+            }
+        }
+        paint.setAlpha(255);
     }
 
     // Brilhinhos (faíscas de 4 pontas) piscando junto aos olhos no carinho.
@@ -514,7 +579,6 @@ public final class AvatarView extends View {
 
         switch (expression) {
             case FELIZ:
-            case OUVINDO:
                 // Sorriso aberto (meio-óvalo preenchido).
                 Paint fill = new Paint(mouthPaint);
                 fill.setStyle(Paint.Style.FILL);
@@ -522,6 +586,20 @@ public final class AvatarView extends View {
                 RectF grin = new RectF(cx - mouthW / 2f, mouthY - mouthW * 0.28f,
                         cx + mouthW / 2f, mouthY + mouthW * 0.28f);
                 canvas.drawArc(grin, 0, 180, true, fill);
+                break;
+            case OUVINDO:
+                // Boca entreaberta de quem escuta: abre com o volume da voz
+                // (listenLevel do gravador), com respiro quando em silencio.
+                Paint fillListen = new Paint(mouthPaint);
+                fillListen.setStyle(Paint.Style.FILL);
+                fillListen.setShadowLayer(0, 0, 0, 0);
+                float breath = 0.90f
+                        + 0.10f * (float) Math.sin(System.currentTimeMillis() / 280.0);
+                float listenW = mouthW * (0.34f + 0.18f * listenLevel);
+                float listenH = mouthW * (0.14f + 0.38f * listenLevel) * breath;
+                RectF listenOval = new RectF(cx - listenW / 2f, mouthY - listenH / 2f,
+                        cx + listenW / 2f, mouthY + listenH / 2f);
+                canvas.drawOval(listenOval, fillListen);
                 break;
             case APAIXONADO:
                 // Reações do toque só com olho e boca: sorriso, piscadinha,

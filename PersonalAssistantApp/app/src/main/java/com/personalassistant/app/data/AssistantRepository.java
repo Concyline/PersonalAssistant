@@ -26,4 +26,7 @@ public interface AssistantRepository {
 
     /** Envia uma mensagem e entrega a resposta final, assíncrono. */
     void sendMessage(String text, Callback callback);
+
+    /** Envia audio gravado (base64) para transcricao no servidor. */
+    void sendAudioMessage(String audioBase64, String audioMimeType, Callback callback);
 }

@@ -16,6 +16,11 @@ android {
         versionCode = 1
         versionName = "1.0"
 
+        // Protótipo "Zaia": SM-T280 é armeabi-v7a; x86_64 só para o emulador.
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "x86_64")
+        }
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Integração com o canal Android da ZaIA em produção (Vercel).
@@ -66,6 +71,15 @@ dependencies {
     implementation("androidx.activity:activity:1.8.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel:2.9.0")
     implementation("androidx.lifecycle:lifecycle-livedata:2.9.0")
+
+    // Protótipo de palavra-gatilho "Zaia" (branch personalização): Vosk
+    // offline com o modelo pequeno pt carregado de /sdcard/vosk-pt.
+    // JNA 5.18 quebra no Android 5.1 (ExternalSyntheticLambda ausente);
+    // o 5.10 é a combinação antiga e comprovada com o Vosk nesses aparelhos.
+    implementation("com.alphacephei:vosk-android:0.3.75@aar") {
+        exclude(group = "net.java.dev.jna", module = "jna")
+    }
+    implementation("net.java.dev.jna:jna:5.10.0@aar")
 
     testImplementation("junit:junit:4.13.2")
 
